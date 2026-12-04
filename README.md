@@ -27,6 +27,8 @@ Vor dem Start `POSTGRES_PASSWORD` in `.env` durch ein eigenes Kennwort ersetzen,
 docker compose up -d
 ```
 
+Das Passwort wird als separates PostgreSQL-Umgebungsfeld übergeben, nicht in eine Verbindungs-URL eingesetzt. Wenn es `$` enthält, den Wert in `.env` in einfache Anführungszeichen setzen, z. B. `POSTGRES_PASSWORD='abc$def'`, damit Compose ihn nicht als Variablenersetzung behandelt.
+
 Für lokale Änderungen die Dev-Variante als Compose-Overlay verwenden. Sie baut das App-Image lokal:
 
 ```bash
