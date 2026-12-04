@@ -1,0 +1,277 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+
+type Budget = { id: string; name: string; kind: "PERSONAL" | "SHARED"; active: boolean; archived: boolean };
+type Category = { id: string; name: string; parentId: string | null; kind: "INCOME" | "EXPENSE"; active: boolean };
+type Plan = { id: string; name: string; budgetId: string; categoryId: string | null; kind: "INCOME" | "EXPENSE"; amountCents: string; interval: string; sharePerson1Percent: number; sharePerson2Percent: number; startMonth: string; endMonth: string | null; note: string; active: boolean };
+type Transfer = { id: string; name: string; sourceBudgetId: string; targetBudgetId: string; amountCents: string; startMonth: string; endMonth: string | null; active: boolean };
+type Occurrence = { id: string; transferPlanId: string; month: string; actualCents: string; executed: boolean };
+type Data = { budgets: Budget[]; categories: Category[]; plans: Plan[]; transfers: Transfer[]; occurrences: Occurrence[] };
+
+const currentMonth = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit" }).format(new Date());
+const emptyData: Data = { budgets: [], categories: [], plans: [], transfers: [], occurrences: [] };
+const eur = (cents: number) => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cents / 100);
+const monthlyCents = (plan: Plan) => {
+  const amount = Number(plan.amountCents);
+  if (plan.interval === "QUARTERLY") return Math.round(amount / 3);
+  if (plan.interval === "HALF_YEARLY") return Math.round(amount / 6);
+  if (plan.interval === "YEARLY") return Math.round(amount / 12);
+  return amount;
+};
+const periodLabel: Record<string, string> = { MONTHLY: "monatlich", QUARTERLY: "vierteljährlich", HALF_YEARLY: "halbjährlich", YEARLY: "jährlich", ONCE: "einmalig" };
+
+export default function Home() {
+  const [data, setData] = useState<Data>(emptyData);
+  const [month, setMonth] = useState(currentMonth);
+  const [tab, setTab] = useState("Übersicht");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      const response = await fetch("/api/data", { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setData(result);
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Daten konnten nicht geladen werden.");
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const save = async (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const body = Object.fromEntries(new FormData(form).entries());
+    setBusy(true);
+    try {
+      const response = await fetch("/api/data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, ...extra, action }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      form.reset();
+      await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Speichern fehlgeschlagen."); }
+    finally { setBusy(false); }
+  };
+
+  const action = async (body: Record<string, string>) => {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      if (body.action === "delete-plan") {
+        setData((current) => ({ ...current, plans: current.plans.filter((plan) => plan.id !== body.id) }));
+      }
+      if (body.action === "delete-category") {
+        setData((current) => ({ ...current, categories: current.categories.filter((category) => category.id !== body.id) }));
+      }
+      await refresh();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Aktion fehlgeschlagen."); }
+    finally { setBusy(false); }
+  };
+
+  const activeBudgets = data.budgets.filter((b) => b.active && !b.archived);
+  const activeBudgetIds = new Set(activeBudgets.map((budget) => budget.id));
+  const personal = activeBudgets.filter((b) => b.kind === "PERSONAL");
+  const shared = activeBudgets.filter((b) => b.kind === "SHARED");
+  const budgetName = (id: string) => data.budgets.find((b) => b.id === id)?.name ?? "Unbekannt";
+  const categoryName = (id: string | null) => data.categories.find((c) => c.id === id)?.name ?? "Ohne Kategorie";
+  const planApplies = (plan: Plan) => plan.active && activeBudgetIds.has(plan.budgetId) && (plan.interval === "ONCE" ? plan.startMonth === month : plan.startMonth <= month && (!plan.endMonth || plan.endMonth >= month));
+  const transferApplies = (item: Transfer) => item.active && item.startMonth <= month && (!item.endMonth || item.endMonth >= month);
+  const plans = data.plans.filter(planApplies);
+  const sharedPlans = plans.filter((plan) => shared.some((budget) => budget.id === plan.budgetId));
+  const transfers = data.transfers.filter(transferApplies);
+
+  const numbers = useMemo(() => {
+    const byBudget = new Map<string, { income: number; expense: number; incoming: number; outgoing: number; actualIncoming: number; actualOutgoing: number; sharedExpenseShare: number }>();
+    for (const budget of activeBudgets) byBudget.set(budget.id, { income: 0, expense: 0, incoming: 0, outgoing: 0, actualIncoming: 0, actualOutgoing: 0, sharedExpenseShare: 0 });
+    for (const plan of plans) {
+      if (plan.interval === "ONCE" && plan.startMonth !== month) continue;
+      const entry = byBudget.get(plan.budgetId);
+      if (entry) {
+        const amount = monthlyCents(plan);
+        entry[plan.kind === "INCOME" ? "income" : "expense"] += amount;
+        if (plan.kind === "EXPENSE" && data.budgets.find((budget) => budget.id === plan.budgetId)?.kind === "SHARED") {
+          const firstShare = Math.round(amount * plan.sharePerson1Percent / 100);
+          if (personal[0]) byBudget.get(personal[0].id)!.sharedExpenseShare += firstShare;
+          if (personal[1]) byBudget.get(personal[1].id)!.sharedExpenseShare += amount - firstShare;
+        }
+      }
+    }
+    for (const transfer of transfers) {
+      const source = byBudget.get(transfer.sourceBudgetId);
+      const target = byBudget.get(transfer.targetBudgetId);
+      const amount = Number(transfer.amountCents);
+      if (source) source.outgoing += amount;
+      if (target) target.incoming += amount;
+      const occurrence = data.occurrences.find((item) => item.transferPlanId === transfer.id && item.month === month && item.executed);
+      if (occurrence) {
+        if (source) source.actualOutgoing += Number(occurrence.actualCents);
+        if (target) target.actualIncoming += Number(occurrence.actualCents);
+      }
+    }
+    return byBudget;
+  }, [activeBudgets, personal, plans, transfers, data.budgets, data.occurrences, month]);
+
+  const budgetMetrics = (budget: Budget) => {
+    const item = numbers.get(budget.id) ?? { income: 0, expense: 0, incoming: 0, outgoing: 0, actualIncoming: 0, actualOutgoing: 0, sharedExpenseShare: 0 };
+    return { ...item, net: item.income - item.expense + item.incoming - item.outgoing };
+  };
+  const household = activeBudgets.reduce((sum, budget) => {
+    const m = budgetMetrics(budget);
+    return { income: sum.income + m.income, expense: sum.expense + m.expense, net: sum.net + m.income - m.expense };
+  }, { income: 0, expense: 0, net: 0 });
+  const sharedNet = shared.reduce((sum, budget) => sum + budgetMetrics(budget).net, 0);
+
+  const monthTitle = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "Europe/Berlin" }).format(new Date(`${month}-01T12:00:00+01:00`));
+  const nav = ["Übersicht", ...personal.map((b) => b.name), "Gemeinschaftskonten", "Kategorien"];
+  const selectedBudget = personal.find((b) => b.name === tab);
+
+  return (
+    <main className="app-shell">
+      <aside className="sidebar">
+        <div className="brand"><div className="brand-mark">F</div><div><strong>financeview</strong><span>Haushaltsplanung</span></div></div>
+        <div className="nav-caption">MENÜ</div>
+        <nav>{nav.map((item, index) => <button key={item} className={`nav-item ${tab === item ? "selected" : ""}`} onClick={() => setTab(item)}><span className="nav-icon">{["◫", "◉", "◉", "▤", "⌘"][index] ?? "◉"}</span>{item}</button>)}</nav>
+        <div className="sidebar-bottom"><span className="status-dot" /> Lokal gehostet <span className="version">MVP</span></div>
+      </aside>
+
+      <section className="main-area">
+        <header className="topbar"><div className="breadcrumb">Finanzplanung <span>/</span> {tab}</div><div className="top-actions"><a href="/api/export" style={{ color: "#705fe0", fontSize: 11, fontWeight: 600, textDecoration: "none" }}>CSV exportieren</a><button className="icon-button" title="Aktualisieren" onClick={() => void refresh()}>↻</button><div className="avatar">FV</div></div></header>
+        <div className="content">
+          <div className="page-heading"><div><div className="eyebrow">HAUSHALTSPLANUNG</div><h1>{tab === "Übersicht" ? "Guten Morgen 👋" : tab}</h1><p>{tab === "Übersicht" ? "Hier ist der Überblick über eure Finanzen." : `Planung und Entwicklung für ${tab.toLowerCase()}.`}</p></div><div className="month-picker"><button aria-label="Vormonat" onClick={() => setMonth((v) => { const d = new Date(`${v}-01T12:00:00`); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })}>‹</button><span>{monthTitle}</span><button aria-label="Nächster Monat" onClick={() => setMonth((v) => { const d = new Date(`${v}-01T12:00:00`); d.setMonth(d.getMonth() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })}>›</button></div></div>
+          {error && <div className="alert"><span>{error}</span><button onClick={() => setError("")}>×</button></div>}
+          {loading ? <div className="loading">Daten werden geladen …</div> : <>
+            {tab === "Übersicht" && <>
+              <div className="summary-grid">
+                <article className="summary-card total-card"><div className="card-top"><span>Haushaltsüberschuss</span><span className="card-icon purple">↗</span></div><strong>{eur(household.net)}</strong><small>Geplante Einnahmen minus Ausgaben</small><div className="mini-progress"><span style={{ width: `${household.income ? Math.min(100, Math.max(4, household.net / household.income * 100)) : 0}%` }} /></div></article>
+                <article className="summary-card"><div className="card-top"><span>Einnahmen gesamt</span><span className="card-icon green">↓</span></div><strong>{eur(household.income)}</strong><small>Alle Budgets · {monthTitle}</small><div className="card-foot positive">↗ Geplant</div></article>
+                <article className="summary-card"><div className="card-top"><span>Ausgaben gesamt</span><span className="card-icon orange">↑</span></div><strong>{eur(household.expense)}</strong><small>Persönlich und gemeinschaftlich</small><div className="card-foot neutral">Inkl. periodischer Monatswerte</div></article>
+                <article className="summary-card"><div className="card-top"><span>Gemeinschaftsbudget</span><span className="card-icon blue">▤</span></div><strong className={sharedNet < 0 ? "negative" : ""}>{eur(sharedNet)}</strong><small>{shared.length} {shared.length === 1 ? "Gemeinschaftskonto" : "Gemeinschaftskonten"}</small><div className={`card-foot ${sharedNet < 0 ? "negative" : "positive"}`}>{sharedNet < 0 ? "⚠ Finanzierungslücke" : "✓ Finanzierung gedeckt"}</div></article>
+              </div>
+              <div className="section-title"><div><h2>Budgets im Überblick</h2><p>Monatliche Planung und verfügbare Beträge</p></div><button className="text-button" onClick={() => setTab("Gemeinschaftskonten")}>Konten verwalten <span>→</span></button></div>
+              <div className="budget-grid">{personal.map((budget) => <BudgetCard key={budget.id} budget={budget} metrics={budgetMetrics(budget)} />)}{shared.map((budget) => <BudgetCard key={budget.id} budget={budget} metrics={budgetMetrics(budget)} shared />)}</div>
+              <div className="columns"><section className="panel"><div className="panel-heading"><div><h2>Geplante Positionen</h2><p>Aktive Einnahmen und Ausgaben für {monthTitle}</p></div><button className="small-button" onClick={() => setTab("Gemeinschaftskonten")}>＋ Position</button></div><div className="table-wrap"><table><thead><tr><th>POSITION</th><th>BUDGET</th><th>INTERVALL</th><th className="right">MONATSWERT</th></tr></thead><tbody>{plans.slice(0, 7).map((plan) => <tr key={plan.id}><td><div className="row-title">{plan.name}</div><div className="row-sub">{categoryName(plan.categoryId)}</div></td><td>{budgetName(plan.budgetId)}</td><td><span className="pill">{periodLabel[plan.interval]}</span></td><td className={`right amount ${plan.kind === "INCOME" ? "income" : ""}`}>{plan.kind === "INCOME" ? "+" : "−"}{eur(monthlyCents(plan))}</td></tr>)}{plans.length === 0 && <tr><td colSpan={4} className="empty">Noch keine Planpositionen angelegt.</td></tr>}</tbody></table></div></section>
+              <section className="panel transfer-panel"><div className="panel-heading"><div><h2>Umbuchungen</h2><p>Plan und tatsächliche Ausführung</p></div><span className="transfer-symbol">⇄</span></div><div className="transfer-list">{transfers.slice(0, 6).map((transfer) => { const occurrence = data.occurrences.find((item) => item.transferPlanId === transfer.id && item.month === month && item.executed); return <div className="transfer-row" key={transfer.id}><div className="transfer-route"><div className="route-icon">⇄</div><div><strong>{transfer.name}</strong><small>{budgetName(transfer.sourceBudgetId)} → {budgetName(transfer.targetBudgetId)}</small></div></div><div className="transfer-amount"><strong>{eur(Number(transfer.amountCents))}</strong><small>{occurrence ? `Ist ${eur(Number(occurrence.actualCents))}` : "Noch offen"}</small></div></div>; })}{transfers.length === 0 && <div className="empty transfer-empty">Noch keine Umbuchungen geplant.</div>}</div><button className="panel-link" onClick={() => setTab("Gemeinschaftskonten")}>Alle Umbuchungen ansehen <span>→</span></button></section></div>
+            </>}
+
+            {selectedBudget && <BudgetDetail budget={selectedBudget} plans={plans.filter((p) => p.budgetId === selectedBudget.id)} metrics={budgetMetrics(selectedBudget)} categories={data.categories} save={save} busy={busy} month={month} onDelete={(id) => void action({ action: "delete-plan", id })} />}
+
+            {tab === "Gemeinschaftskonten" && <div className="management-layout"><section className="management-main"><div className="section-title"><div><h2>Gemeinschaftskonten</h2><p>Verwaltet gemeinsame Ausgaben auf beliebig vielen Konten.</p></div></div><div className="shared-account-grid">{shared.map((budget) => <SharedAccount key={budget.id} budget={budget} metrics={budgetMetrics(budget)} rename={(name) => void action({ action: "rename-budget", id: budget.id, name })} archive={() => void action({ action: "archive-budget", id: budget.id })} />)}{shared.length === 0 && <div className="empty account-empty">Noch keine Gemeinschaftskonten. Lege rechts euer erstes Konto an.</div>}</div>
+              <div className="section-title inner-title"><div><h2>Planpositionen & Transfers</h2><p>Ein- und Auszahlungen für {monthTitle}</p></div></div>
+              <section className="panel"><div className="table-wrap"><table><thead><tr><th>POSITION</th><th>KONTO</th><th>ART</th><th>INTERVALL</th><th className="right">MONATSWERT</th><th /></tr></thead><tbody>
+                {sharedPlans.map((plan) => {
+                  const monthlyAmount = monthlyCents(plan);
+                  const person1Amount = Math.round(monthlyAmount * plan.sharePerson1Percent / 100);
+                  const person2Amount = monthlyAmount - person1Amount;
+                  return <tr key={plan.id}><td><div className="row-title">{plan.name}</div><div className="row-sub">{categoryName(plan.categoryId)}{plan.kind === "EXPENSE" ? ` · Person 1 ${plan.sharePerson1Percent}% (${eur(person1Amount)}) · Person 2 ${plan.sharePerson2Percent}% (${eur(person2Amount)})` : ""}</div></td><td>{budgetName(plan.budgetId)}</td><td><span className={`type-dot ${plan.kind === "INCOME" ? "dot-income" : "dot-expense"}`} />{plan.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</td><td>{periodLabel[plan.interval]}</td><td className="right amount">{eur(monthlyAmount)}</td><td><button className="delete-button" title="Position löschen" onClick={() => void action({ action: "delete-plan", id: plan.id })}>×</button></td></tr>;
+                })}
+                {sharedPlans.length === 0 && <tr><td colSpan={6} className="empty">Keine gemeinschaftlichen Planpositionen.</td></tr>}
+              </tbody></table></div></section>
+              <section className="panel transfer-management"><div className="panel-heading"><div><h2>Umbuchungen im Monat</h2><p>Interne Transfers werden in der Gesamtsumme konsolidiert.</p></div></div>{transfers.map((transfer) => { const occurrence = data.occurrences.find((item) => item.transferPlanId === transfer.id && item.month === month && item.executed); return <div className="manage-transfer-row" key={transfer.id}><div><strong>{transfer.name}</strong><small>{budgetName(transfer.sourceBudgetId)} → {budgetName(transfer.targetBudgetId)}</small></div><span>{eur(Number(transfer.amountCents))} geplant</span><form onSubmit={(event) => void save(event, "occurrence", { transferPlanId: transfer.id, month })}><label className="inline-label">Ist €<input name="actual" type="number" step="0.01" min="0" defaultValue={occurrence ? (Number(occurrence.actualCents) / 100).toFixed(2) : ""} placeholder="0,00" /></label><button className="small-button" type="submit" disabled={busy}>Ist speichern</button></form></div>; })}{transfers.length === 0 && <div className="empty">Noch keine Umbuchungspläne.</div>}</section>
+            </section><aside className="management-side"><section className="panel form-panel"><div className="panel-heading"><div><h2>Konto hinzufügen</h2><p>Ein weiteres Gemeinschaftskonto anlegen</p></div></div><form onSubmit={(event) => void save(event, "budget")}><label>Kontoname<input name="name" placeholder="z. B. Urlaubskonto" required /></label><button className="primary-button" disabled={busy}>＋ Gemeinschaftskonto anlegen</button></form></section>
+              <section className="panel form-panel"><div className="panel-heading"><div><h2>Planposition anlegen</h2><p>Einnahme oder Ausgabe planen</p></div></div><PlanForm budgets={shared} categories={data.categories} month={month} save={save} busy={busy} /></section>
+              <section className="panel form-panel"><div className="panel-heading"><div><h2>Umbuchung planen</h2><p>Zwischen beliebigen Budgets transferieren</p></div></div><TransferForm budgets={activeBudgets} month={month} save={save} busy={busy} /></section></aside></div>}
+
+            {tab === "Kategorien" && <CategoryPage categories={data.categories} save={save} busy={busy} onDelete={(id) => void action({ action: "delete-category", id })} />}
+          </>}
+          <footer className="footer"><span>FinanceView · Private Finanzplanung</span><span>Alle Beträge in Euro · Europe/Berlin</span></footer>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function BudgetCard({ budget, metrics, shared = false }: { budget: Budget; metrics: { income: number; expense: number; incoming: number; outgoing: number; actualIncoming: number; actualOutgoing: number; sharedExpenseShare: number; net: number }; shared?: boolean }) {
+  const incoming = metrics.income + metrics.incoming;
+  const outgoings = metrics.expense + metrics.outgoing;
+  const progress = incoming ? Math.min(100, (outgoings / incoming) * 100) : 0;
+  return <article className={`budget-card ${shared ? "shared-card" : ""}`}>
+    <div className="budget-head"><div className={`budget-avatar ${shared ? "avatar-blue" : "avatar-violet"}`}>{shared ? "▤" : budget.name.slice(0, 1)}</div><div className="budget-heading"><strong>{budget.name}</strong><small>{shared ? "Gemeinschaftskonto" : "Persönliches Budget"}</small></div><span className="more">···</span></div>
+    <div className="budget-balance"><span>{shared ? "Kontoplan" : "Verfügbarer Betrag"}</span><strong className={metrics.net < 0 ? "negative" : ""}>{eur(metrics.net)}</strong></div>
+    <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
+    <div className="budget-stats"><span><i className="legend-income" />Einnahmen <b>{eur(incoming)}</b></span><span><i className="legend-expense" />Ausgaben <b>{eur(outgoings)}</b></span></div>
+    {!shared && metrics.sharedExpenseShare > 0 && <div className="budget-stats transfer-stats"><span>Gemeinschaftsanteil <b>{eur(metrics.sharedExpenseShare)}</b></span></div>}
+    {(metrics.incoming || metrics.outgoing) ? <div className="budget-stats transfer-stats"><span>Transfers geplant <b>{eur(metrics.incoming + metrics.outgoing)}</b></span><span>Ist Eingang <b>{eur(metrics.actualIncoming)}</b></span></div> : null}
+  </article>;
+}
+
+function BudgetDetail({ budget, plans, metrics, categories, save, busy, month, onDelete }: { budget: Budget; plans: Plan[]; metrics: { income: number; expense: number; incoming: number; outgoing: number; actualIncoming: number; actualOutgoing: number; sharedExpenseShare: number; net: number }; categories: Category[]; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<void>; busy: boolean; month: string; onDelete: (id: string) => void }) {
+  return <>
+    <div className="summary-grid detail-summary">
+      <article className="summary-card"><div className="card-top"><span>Einnahmen</span><span className="card-icon green">↓</span></div><strong>{eur(metrics.income)}</strong><small>Monatswerte</small></article>
+      <article className="summary-card"><div className="card-top"><span>Ausgaben</span><span className="card-icon orange">↑</span></div><strong>{eur(metrics.expense)}</strong><small>Persönliche Planpositionen</small></article>
+      <article className="summary-card"><div className="card-top"><span>Geplante Einzahlung</span><span className="card-icon blue">⇄</span></div><strong>{eur(metrics.outgoing)}</strong><small>Tatsächlich: {eur(metrics.actualOutgoing)}</small></article>
+      <article className="summary-card total-card"><div className="card-top"><span>Verfügbarer Restbetrag</span><span className="card-icon purple">↗</span></div><strong>{eur(metrics.net)}</strong><small>Nach Ausgaben und Einzahlungen</small></article>
+    </div>
+    {metrics.sharedExpenseShare > 0 && <p style={{ margin: "-5px 0 16px", color: "#777e8d", fontSize: 12 }}>Dein Anteil an den geplanten Gemeinschaftsausgaben: <strong>{eur(metrics.sharedExpenseShare)}</strong>. Er ist bereits durch die Gemeinschaftsausgaben berücksichtigt und wird nicht erneut vom Restbetrag abgezogen.</p>}
+    <div className="management-layout"><section className="management-main"><section className="panel"><div className="panel-heading"><div><h2>Planpositionen</h2><p>{budget.name} · Stand {month}</p></div></div><div className="table-wrap"><table><thead><tr><th>POSITION</th><th>KATEGORIE</th><th>PERIODE</th><th className="right">MONATSWERT</th><th /></tr></thead><tbody>{plans.map((plan) => <tr key={plan.id}><td><div className="row-title">{plan.name}</div><div className="row-sub">{plan.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</div></td><td>{categories.find((category) => category.id === plan.categoryId)?.name ?? "Ohne Kategorie"}</td><td>{periodLabel[plan.interval]} · {eur(Number(plan.amountCents))}</td><td className="right amount">{eur(monthlyCents(plan))}</td><td><button className="delete-button" title="Planposition löschen" onClick={() => onDelete(plan.id)}>×</button></td></tr>)}{plans.length === 0 && <tr><td colSpan={5} className="empty">Für diesen Monat gibt es noch keine Positionen.</td></tr>}</tbody></table></div></section></section><aside className="management-side"><section className="panel form-panel"><div className="panel-heading"><div><h2>Position hinzufügen</h2><p>Neue Einnahme oder Ausgabe</p></div></div><PlanForm budgets={[budget]} categories={categories} month={month} save={save} busy={busy} /></section></aside></div>
+  </>;
+}
+
+function PlanForm({ budgets, categories, month, save, busy }: { budgets: Budget[]; categories: Category[]; month: string; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<void>; busy: boolean }) {
+  const [categoryId, setCategoryId] = useState("");
+  const [splitError, setSplitError] = useState("");
+  const hasSharedBudget = budgets.some((budget) => budget.kind === "SHARED");
+  const selectedCategory = categories.find((category) => category.id === categoryId);
+  const kind = selectedCategory?.kind;
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    const formData = new FormData(event.currentTarget);
+    const sharePerson1Percent = Number(formData.get("sharePerson1Percent") ?? 50);
+    const sharePerson2Percent = Number(formData.get("sharePerson2Percent") ?? 50);
+    if (hasSharedBudget && kind === "EXPENSE" && sharePerson1Percent + sharePerson2Percent !== 100) {
+      event.preventDefault();
+      setSplitError("Die beiden Anteile müssen zusammen 100 % ergeben.");
+      return;
+    }
+    setSplitError("");
+    void save(event, "plan", { sharePerson1Percent: String(sharePerson1Percent), sharePerson2Percent: String(sharePerson2Percent) });
+  };
+  return <form onSubmit={submit}>
+    <label>Bezeichnung<input name="name" placeholder="z. B. Miete" required /></label>
+    <label>Budget<select name="budgetId" required>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+    <div className="form-two"><label>Kategorie<select name="categoryId" value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setSplitError(""); }} required><option value="" disabled>Bitte auswählen</option>{categories.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name}{c.parentId ? " · Unterkategorie" : ""}</option>)}</select></label><label>Art<input value={kind === "INCOME" ? "Einnahme" : kind === "EXPENSE" ? "Ausgabe" : "Wird durch Kategorie bestimmt"} readOnly /></label></div>
+    {hasSharedBudget && kind === "EXPENSE" && <>
+      <div className="form-two"><label>Anteil Person 1 (%)<input name="sharePerson1Percent" type="number" min="0" max="100" step="1" defaultValue="50" required /></label><label>Anteil Person 2 (%)<input name="sharePerson2Percent" type="number" min="0" max="100" step="1" defaultValue="50" required /></label></div>
+      <small style={{ marginTop: -7, color: "#858b9a", fontSize: 10 }}>Standard ist 50:50. Beide Anteile müssen zusammen 100 % ergeben.</small>
+      {splitError && <div className="alert" role="alert">{splitError}</div>}
+    </>}
+    <div className="form-two"><label>Betrag €<input name="amount" type="number" min="0.01" step="0.01" placeholder="0,00" required /></label><label>Intervall<select name="interval"><option value="MONTHLY">Monatlich</option><option value="QUARTERLY">Vierteljährlich</option><option value="HALF_YEARLY">Halbjährlich</option><option value="YEARLY">Jährlich</option><option value="ONCE">Einmalig</option></select></label></div>
+    <label>Ab Monat<input name="startMonth" type="month" defaultValue={month} required /></label>
+    <label>Ende (optional)<input name="endMonth" type="month" /></label><label>Notiz<input name="note" placeholder="Optional" /></label><button className="primary-button" disabled={busy}>＋ Position speichern</button>
+  </form>;
+}
+
+function TransferForm({ budgets, month, save, busy }: { budgets: Budget[]; month: string; save: (event: FormEvent<HTMLFormElement>, action: string) => Promise<void>; busy: boolean }) {
+  return <form onSubmit={(event) => void save(event, "transfer")}><label>Bezeichnung<input name="name" placeholder="z. B. Haushaltsbeitrag" required /></label><label>Von<select name="sourceBudgetId" required>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>An<select name="targetBudgetId" required defaultValue={budgets[1]?.id ?? ""}>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label><div className="form-two"><label>Betrag €<input name="amount" type="number" min="0.01" step="0.01" required /></label><label>Ab Monat<input name="startMonth" type="month" defaultValue={month} required /></label></div><label>Ende (optional)<input name="endMonth" type="month" /></label><button className="primary-button" disabled={busy}>⇄ Umbuchung planen</button></form>;
+}
+
+function SharedAccount({ budget, metrics, rename, archive }: { budget: Budget; metrics: { income: number; expense: number; incoming: number; outgoing: number; net: number }; rename: (name: string) => void; archive: () => void }) {
+  const [editing, setEditing] = useState(false);
+  return <article className="shared-account-card"><div className="account-card-top"><div className="budget-avatar avatar-blue">▤</div><span className="account-menu"><button title="Umbenennen" onClick={() => setEditing((v) => !v)}>✎</button><button title="Archivieren" onClick={archive}>⌑</button></span></div>{editing ? <form className="rename-form" onSubmit={(event) => { event.preventDefault(); const input = new FormData(event.currentTarget).get("name"); if (typeof input === "string" && input.trim()) rename(input.trim()); setEditing(false); }}><input name="name" defaultValue={budget.name} autoFocus /><button>OK</button></form> : <><h3>{budget.name}</h3><span className="account-caption">Gemeinschaftskonto</span></>}<div className="account-balance"><small>Verfügbarer Planbetrag</small><strong className={metrics.net < 0 ? "negative" : ""}>{eur(metrics.net)}</strong></div><div className="account-mini-stats"><span>Einzahlungen <b>{eur(metrics.income + metrics.incoming)}</b></span><span>Ausgaben <b>{eur(metrics.expense + metrics.outgoing)}</b></span></div></article>;
+}
+
+function CategoryPage({ categories, save, busy, onDelete }: { categories: Category[]; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<void>; busy: boolean; onDelete: (id: string) => void }) {
+  const [parentId, setParentId] = useState("");
+  const [kind, setKind] = useState<"INCOME" | "EXPENSE">("EXPENSE");
+  const parent = categories.find((category) => category.id === parentId);
+  const inheritedKind = parent?.kind;
+  return <div className="management-layout">
+    <section className="management-main"><section className="panel"><div className="panel-heading"><div><h2>Kategorien & Unterkategorien</h2><p>Die Kategorie legt fest, ob eine Position eine Einnahme oder Ausgabe ist.</p></div></div><div className="category-list">
+      {categories.map((category) => <div key={category.id} className={`category-row ${category.parentId ? "child-category" : ""}`}><span className="category-dot" /><strong>{category.name}</strong>{category.parentId && <span className="category-parent">Unterkategorie</span>}<span className="pill">{category.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</span><button className="delete-button" title="Kategorie löschen; Planpositionen bleiben erhalten" aria-label={`Kategorie ${category.name} löschen`} onClick={() => { if (window.confirm(`Kategorie „${category.name}“ löschen? Vorhandene Planpositionen bleiben erhalten und werden ohne Kategorie geführt.`)) onDelete(category.id); }}>×</button></div>)}
+      {categories.length === 0 && <div className="empty">Noch keine Kategorien vorhanden.</div>}
+    </div></section></section>
+    <aside className="management-side"><section className="panel form-panel"><div className="panel-heading"><div><h2>Kategorie hinzufügen</h2><p>Hauptkategorie oder Unterkategorie</p></div></div><form onReset={() => { setParentId(""); setKind("EXPENSE"); }} onSubmit={(event) => void save(event, "category", { kind: inheritedKind ?? kind })}>
+      <label>Name<input name="name" placeholder="z. B. Lebensmittel" required /></label>
+      <label>Art<select name="kind" value={inheritedKind ?? kind} disabled={Boolean(inheritedKind)} onChange={(event) => setKind(event.target.value as "INCOME" | "EXPENSE")}><option value="EXPENSE">Ausgabe</option><option value="INCOME">Einnahme</option></select></label>
+      <small style={{ marginTop: -7, color: "#858b9a", fontSize: 10 }}>{inheritedKind ? "Unterkategorien übernehmen die Art ihrer übergeordneten Kategorie." : "Unterkategorien übernehmen automatisch diese Art."}</small>
+      <label>Übergeordnete Kategorie<select name="parentId" value={parentId} onChange={(event) => setParentId(event.target.value)}><option value="">Keine (Hauptkategorie)</option>{categories.filter((c) => !c.parentId && c.active).map((c) => <option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
+      <button className="primary-button" disabled={busy}>＋ Kategorie speichern</button>
+    </form></section></aside>
+  </div>;
+}
