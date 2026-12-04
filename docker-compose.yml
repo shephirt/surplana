@@ -1,7 +1,7 @@
 services:
   app:
     image: ghcr.io/shephirt/financeview:latest
-    build: .
+    pull_policy: always
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-financeview}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-financeview}
@@ -12,14 +12,14 @@ services:
         condition: service_healthy
 
   db:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-financeview}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-financeview}
     volumes:
-      - financeview_data:/var/lib/postgresql/data
+      - financeview_data_v18:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-financeview} -d ${POSTGRES_DB:-financeview}"]
       interval: 5s
@@ -27,4 +27,4 @@ services:
       retries: 10
 
 volumes:
-  financeview_data:
+  financeview_data_v18:

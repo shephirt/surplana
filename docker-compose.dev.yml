@@ -1,0 +1,6 @@
+# Development overlay: pair with docker-compose.yml to build the app locally.
+services:
+  app:
+    image: financeview:dev
+    build: .
+    pull_policy: build
