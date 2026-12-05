@@ -28,16 +28,20 @@ export default function DataPage({ onImported, onError, onNotice }: { onImported
 
   return <div className="columns">
     <section className="panel form-panel"><div className="panel-heading"><div><h2>Sicherung exportieren</h2><p>Alle Konten, Kategorien, Positionen und Umbuchungen als JSON</p></div><FileJson size={20} /></div>
-      <a className="primary-button link-button" href="/api/backup"><Download size={14} /> JSON-Sicherung herunterladen</a>
-      <a className="small-button link-button" href="/api/export"><Download size={12} /> CSV für Tabellenkalkulation</a>
+      <div className="panel-body">
+        <a className="primary-button link-button" href="/api/backup"><Download size={14} /> JSON-Sicherung herunterladen</a>
+        <a className="small-button link-button" href="/api/export"><Download size={12} /> CSV für Tabellenkalkulation</a>
+      </div>
     </section>
     <section className="panel form-panel"><div className="panel-heading"><div><h2>Sicherung importieren</h2><p>Ersetzt alle vorhandenen Daten vollständig</p></div><Upload size={20} /></div>
-      <input ref={input} type="file" accept="application/json,.json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void importFile(file); }} />
-      <button className="primary-button" disabled={busy} onClick={() => input.current?.click()}><Upload size={14} /> JSON-Datei auswählen</button>
-      <small className="hint">Der Import läuft in einer Transaktion. Bei einem Fehler bleiben die bestehenden Daten unverändert.</small>
+      <div className="panel-body">
+        <input ref={input} type="file" accept="application/json,.json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void importFile(file); }} />
+        <button className="primary-button" disabled={busy} onClick={() => input.current?.click()}><Upload size={14} /> JSON-Datei auswählen</button>
+        <small className="hint">Der Import läuft in einer Transaktion. Bei einem Fehler bleiben die bestehenden Daten unverändert.</small>
+      </div>
     </section>
     <section className="panel form-panel"><div className="panel-heading"><div><h2>Automatische Datenbank-Backups</h2><p>Täglicher <code>pg_dump</code> durch den Compose-Dienst <code>backup</code></p></div><Database size={20} /></div>
-      <small className="hint">Die Dumps liegen im Volume <code>financeview_backups</code> (Standard: 14 Tage Aufbewahrung, einstellbar über <code>BACKUP_KEEP_DAYS</code>). Wiederherstellung siehe README.</small>
+      <div className="panel-body"><small className="hint">Die Dumps liegen im Volume <code>financeview_backups</code> (Standard: 14 Tage Aufbewahrung, einstellbar über <code>BACKUP_KEEP_DAYS</code>). Wiederherstellung siehe README.</small></div>
     </section>
   </div>;
 }

@@ -53,3 +53,5 @@ svg.lucide,.lucide{flex-shrink:0}
 .link-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;margin-top:6px}
 .hint{display:block;margin-top:10px;color:#858b9a;font-size:11px;line-height:1.5}
 .form-panel code{background:#f4f5f8;padding:1px 5px;border-radius:4px;font-size:11px}
+.panel-body{display:flex;flex-direction:column;gap:10px;padding:0 18px 4px}
+.panel-body .hint{margin-top:0}
