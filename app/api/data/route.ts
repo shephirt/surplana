@@ -8,6 +8,8 @@ function badRequest(message: string) {
   return NextResponse.json({ error: message }, { status: 400 });
 }
 
+const INTERVALS = ["MONTHLY", "QUARTERLY", "HALF_YEARLY", "YEARLY", "ONCE"];
+
 function parseCents(value: unknown): number {
   const raw = String(value ?? "").trim().replace(",", ".");
   if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) return Number.NaN;
@@ -35,7 +37,13 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     await ensureDatabase();
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return badRequest("Ungültige Anfrage.");
+    }
+    if (!body || typeof body !== "object") return badRequest("Ungültige Anfrage.");
     const id = crypto.randomUUID();
     switch (body.action) {
       case "budget": {
@@ -77,7 +85,7 @@ export async function POST(request: Request) {
         const budgetResult = body.budgetId ? await pool.query("SELECT kind FROM budgets WHERE id=$1 AND active=TRUE AND archived=FALSE", [body.budgetId]) : { rows: [] };
         const sharePerson1Percent = Number(body.sharePerson1Percent ?? 50);
         const sharePerson2Percent = Number(body.sharePerson2Percent ?? 50);
-        if (!body.name?.trim() || !categoryResult.rows[0] || !budgetResult.rows[0] || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !Number.isInteger(sharePerson1Percent) || !Number.isInteger(sharePerson2Percent) || sharePerson1Percent < 0 || sharePerson1Percent > 100 || sharePerson2Percent < 0 || sharePerson2Percent > 100 || sharePerson1Percent + sharePerson2Percent !== 100 || !/^\d{4}-\d{2}$/.test(body.startMonth)) return badRequest("Bitte gültige Planwerte, eine aktive Kategorie und Kostenanteile mit insgesamt 100 % angeben.");
+        if (!body.name?.trim() || !categoryResult.rows[0] || !budgetResult.rows[0] || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !Number.isInteger(sharePerson1Percent) || !Number.isInteger(sharePerson2Percent) || sharePerson1Percent < 0 || sharePerson1Percent > 100 || sharePerson2Percent < 0 || sharePerson2Percent > 100 || sharePerson1Percent + sharePerson2Percent !== 100 || !INTERVALS.includes(body.interval) || !/^\d{4}-\d{2}$/.test(body.startMonth)) return badRequest("Bitte gültige Planwerte, eine aktive Kategorie und Kostenanteile mit insgesamt 100 % angeben.");
         const kind = categoryResult.rows[0].kind;
         const { rows } = await pool.query("INSERT INTO plan_items(id,name,budget_id,category_id,kind,amount_cents,interval,share_person1_percent,share_person2_percent,start_month,end_month,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,name,budget_id AS \"budgetId\",category_id AS \"categoryId\",kind,amount_cents::text AS \"amountCents\",interval,share_person1_percent AS \"sharePerson1Percent\",share_person2_percent AS \"sharePerson2Percent\",start_month AS \"startMonth\",end_month AS \"endMonth\",note,active", [id, body.name.trim(), body.budgetId, body.categoryId, kind, amountCents, body.interval, sharePerson1Percent, sharePerson2Percent, body.startMonth, body.endMonth || null, body.note || ""]);
         return NextResponse.json(rows[0], { status: 201 });
@@ -85,12 +93,16 @@ export async function POST(request: Request) {
       case "transfer": {
         const amountCents = parseCents(body.amount);
         if (!body.name?.trim() || !body.sourceBudgetId || !body.targetBudgetId || body.sourceBudgetId === body.targetBudgetId || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !/^\d{4}-\d{2}$/.test(body.startMonth)) return badRequest("Bitte gültige Umbuchungswerte angeben.");
+        const budgetCheck = await pool.query("SELECT id FROM budgets WHERE id = ANY($1::text[])", [[body.sourceBudgetId, body.targetBudgetId]]);
+        if (budgetCheck.rows.length !== 2) return badRequest("Quell- oder Zielkonto nicht gefunden.");
         const { rows } = await pool.query("INSERT INTO transfer_plans(id,name,source_budget_id,target_budget_id,amount_cents,start_month,end_month) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,source_budget_id AS \"sourceBudgetId\",target_budget_id AS \"targetBudgetId\",amount_cents::text AS \"amountCents\",start_month AS \"startMonth\",end_month AS \"endMonth\",active", [id, body.name.trim(), body.sourceBudgetId, body.targetBudgetId, amountCents, body.startMonth, body.endMonth || null]);
         return NextResponse.json(rows[0], { status: 201 });
       }
       case "occurrence": {
         const actualCents = parseCents(body.actual);
         if (!body.transferPlanId || !/^\d{4}-\d{2}$/.test(body.month) || !Number.isSafeInteger(actualCents) || actualCents < 0) return badRequest("Bitte Monat und tatsächlichen Betrag prüfen.");
+        const planCheck = await pool.query("SELECT 1 FROM transfer_plans WHERE id=$1", [body.transferPlanId]);
+        if (!planCheck.rows[0]) return badRequest("Umbuchungsplan nicht gefunden.");
         const { rows } = await pool.query("INSERT INTO transfer_occurrences(id,transfer_plan_id,month,actual_cents,executed) VALUES($1,$2,$3,$4,TRUE) ON CONFLICT(transfer_plan_id,month) DO UPDATE SET actual_cents=EXCLUDED.actual_cents,executed=TRUE RETURNING id,transfer_plan_id AS \"transferPlanId\",month,actual_cents::text AS \"actualCents\",executed", [id, body.transferPlanId, body.month, actualCents]);
         return NextResponse.json(rows[0]);
       }
