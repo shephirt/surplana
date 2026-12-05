@@ -1,0 +1,63 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { averageCents, cashCents, categoryTotals, monthlyCents, shiftMonth, sharedSplit, yearRows, type Budget, type Category, type Plan } from "../lib/finance.ts";
+
+const plan = (over: Partial<Plan>): Plan => ({ id: "p", name: "x", budgetId: "b1", categoryId: null, kind: "EXPENSE", amountCents: "12000", interval: "MONTHLY", sharePerson1Percent: 50, sharePerson2Percent: 50, startMonth: "2026-01", endMonth: null, note: "", active: true, ...over });
+const budgets: Budget[] = [{ id: "b1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "s1", name: "S", kind: "SHARED", active: true, archived: false }, { id: "old", name: "Old", kind: "SHARED", active: false, archived: true }];
+
+test("monthlyCents amortises periodic amounts", () => {
+  assert.equal(monthlyCents({ amountCents: "12000", interval: "YEARLY" }), 1000);
+  assert.equal(monthlyCents({ amountCents: "3000", interval: "QUARTERLY" }), 1000);
+  assert.equal(monthlyCents({ amountCents: "500", interval: "ONCE" }), 500);
+});
+
+test("cashCents hits only due months", () => {
+  const yearly = plan({ interval: "YEARLY", startMonth: "2026-03" });
+  assert.equal(cashCents(yearly, "2026-03"), 12000);
+  assert.equal(cashCents(yearly, "2026-04"), 0);
+  assert.equal(cashCents(yearly, "2027-03"), 12000);
+  const quarterly = plan({ interval: "QUARTERLY", startMonth: "2026-02" });
+  assert.deepEqual(["2026-02", "2026-03", "2026-05", "2026-08"].map((m) => cashCents(quarterly, m)), [12000, 0, 12000, 12000]);
+  assert.equal(cashCents(plan({ interval: "ONCE", startMonth: "2026-05" }), "2026-06"), 0);
+  assert.equal(cashCents(plan({ endMonth: "2026-04" }), "2026-05"), 0);
+  assert.equal(cashCents(plan({ active: false }), "2026-02"), 0);
+});
+
+test("yearRows ignores archived budgets and accumulates the balance", () => {
+  const plans = [plan({ kind: "INCOME", amountCents: "100000" }), plan({ amountCents: "30000", interval: "YEARLY", startMonth: "2026-02" }), plan({ budgetId: "old", amountCents: "99999" })];
+  const cash = yearRows(plans, budgets, 2026, "cash");
+  assert.equal(cash.length, 12);
+  assert.equal(cash[0].net, 100000);
+  assert.equal(cash[1].expense, 30000);
+  assert.equal(cash[11].balance, 12 * 100000 - 30000);
+  const avg = yearRows(plans, budgets, 2026, "average");
+  assert.equal(avg[0].expense, 0);
+  assert.equal(avg[1].expense, 2500);
+  assert.equal(avg[0].income, 100000);
+});
+
+test("categoryTotals rolls children into the parent", () => {
+  const categories: Category[] = [{ id: "c1", name: "Wohnen", parentId: null, kind: "EXPENSE", active: true }, { id: "c2", name: "Strom", parentId: "c1", kind: "EXPENSE", active: true }];
+  const result = categoryTotals([plan({ categoryId: "c1", amountCents: "1000" }), plan({ categoryId: "c2", amountCents: "500" }), plan({ amountCents: "200" })], categories, budgets, "2026-03", "EXPENSE");
+  assert.equal(result[0].name, "Wohnen");
+  assert.equal(result[0].cents, 1500);
+  assert.equal(result[0].children[0].name, "Strom");
+  assert.equal(result[1].name, "Ohne Kategorie");
+});
+
+test("sharedSplit divides shared expenses by percentage", () => {
+  const split = sharedSplit([plan({ budgetId: "s1", amountCents: "1001", sharePerson1Percent: 60, sharePerson2Percent: 40 }), plan({ budgetId: "b1", amountCents: "5000" })], budgets, "2026-03");
+  assert.equal(split.total, 1001);
+  assert.equal(split.person1 + split.person2, 1001);
+});
+
+test("averageCents counts one-off items only in their month", () => {
+  const once = plan({ interval: "ONCE", startMonth: "2026-05" });
+  assert.equal(averageCents(once, "2026-05"), 12000);
+  assert.equal(averageCents(once, "2026-06"), 0);
+});
+
+test("shiftMonth crosses year boundaries", () => {
+  assert.equal(shiftMonth("2026-12", 1), "2027-01");
+  assert.equal(shiftMonth("2026-01", -1), "2025-12");
+});

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ensureDatabase, pool } from "@/lib/db";
+import { loadAll } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,17 +18,27 @@ function parseCents(value: unknown): number {
   return Number(euros) * 100 + Number(cents.padEnd(2, "0"));
 }
 
+const MONTH = /^\d{4}-\d{2}$/;
+
+type PlanValues = { name: string; budgetId: string; categoryId: string; kind: string; amountCents: number; interval: string; share1: number; share2: number; startMonth: string; endMonth: string | null; note: string };
+
+async function validatePlan(body: Record<string, any>): Promise<{ values: PlanValues } | { error: string }> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const message = "Bitte gültige Planwerte, eine aktive Kategorie und Kostenanteile mit insgesamt 100 % angeben.";
+  const amountCents = parseCents(body.amount);
+  const categoryResult = body.categoryId ? await pool.query("SELECT kind FROM categories WHERE id=$1 AND active=TRUE", [body.categoryId]) : { rows: [] };
+  const budgetResult = body.budgetId ? await pool.query("SELECT kind FROM budgets WHERE id=$1 AND active=TRUE AND archived=FALSE", [body.budgetId]) : { rows: [] };
+  const share1 = Number(body.sharePerson1Percent ?? 50);
+  const share2 = Number(body.sharePerson2Percent ?? 50);
+  const shareOk = Number.isInteger(share1) && Number.isInteger(share2) && share1 >= 0 && share1 <= 100 && share2 >= 0 && share2 <= 100 && share1 + share2 === 100;
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  if (!name || !categoryResult.rows[0] || !budgetResult.rows[0] || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !shareOk || !INTERVALS.includes(body.interval) || !MONTH.test(body.startMonth) || (body.endMonth && !MONTH.test(body.endMonth))) return { error: message };
+  return { values: { name, budgetId: body.budgetId, categoryId: body.categoryId, kind: categoryResult.rows[0].kind, amountCents, interval: body.interval, share1, share2, startMonth: body.startMonth, endMonth: body.endMonth || null, note: typeof body.note === "string" ? body.note : "" } };
+}
+
 export async function GET() {
   try {
     await ensureDatabase();
-    const [budgets, categories, plans, transfers, occurrences] = await Promise.all([
-      pool.query("SELECT id,name,kind,active,archived FROM budgets ORDER BY kind,name"),
-      pool.query("SELECT id,name,parent_id AS \"parentId\",kind,active FROM categories ORDER BY name"),
-      pool.query("SELECT id,name,budget_id AS \"budgetId\",category_id AS \"categoryId\",kind,amount_cents::text AS \"amountCents\",interval,share_person1_percent AS \"sharePerson1Percent\",share_person2_percent AS \"sharePerson2Percent\",start_month AS \"startMonth\",end_month AS \"endMonth\",note,active FROM plan_items ORDER BY name"),
-      pool.query("SELECT id,name,source_budget_id AS \"sourceBudgetId\",target_budget_id AS \"targetBudgetId\",amount_cents::text AS \"amountCents\",start_month AS \"startMonth\",end_month AS \"endMonth\",active FROM transfer_plans ORDER BY name"),
-      pool.query("SELECT id,transfer_plan_id AS \"transferPlanId\",month,actual_cents::text AS \"actualCents\",executed FROM transfer_occurrences"),
-    ]);
-    return NextResponse.json({ budgets: budgets.rows, categories: categories.rows, plans: plans.rows, transfers: transfers.rows, occurrences: occurrences.rows });
+    return NextResponse.json(await loadAll(pool));
   } catch (error) {
     console.error("Database read failed", error);
     return NextResponse.json({ error: "Datenbank nicht erreichbar. Bitte Verbindung prüfen." }, { status: 503 });
@@ -79,24 +90,36 @@ export async function POST(request: Request) {
         const { rows } = await pool.query("DELETE FROM categories WHERE id=$1 RETURNING id", [body.id]);
         return rows.length ? NextResponse.json({ ok: true }) : badRequest("Die Kategorie wurde nicht gefunden.");
       }
-      case "plan": {
-        const amountCents = parseCents(body.amount);
-        const categoryResult = body.categoryId ? await pool.query("SELECT kind FROM categories WHERE id=$1 AND active=TRUE", [body.categoryId]) : { rows: [] };
-        const budgetResult = body.budgetId ? await pool.query("SELECT kind FROM budgets WHERE id=$1 AND active=TRUE AND archived=FALSE", [body.budgetId]) : { rows: [] };
-        const sharePerson1Percent = Number(body.sharePerson1Percent ?? 50);
-        const sharePerson2Percent = Number(body.sharePerson2Percent ?? 50);
-        if (!body.name?.trim() || !categoryResult.rows[0] || !budgetResult.rows[0] || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !Number.isInteger(sharePerson1Percent) || !Number.isInteger(sharePerson2Percent) || sharePerson1Percent < 0 || sharePerson1Percent > 100 || sharePerson2Percent < 0 || sharePerson2Percent > 100 || sharePerson1Percent + sharePerson2Percent !== 100 || !INTERVALS.includes(body.interval) || !/^\d{4}-\d{2}$/.test(body.startMonth)) return badRequest("Bitte gültige Planwerte, eine aktive Kategorie und Kostenanteile mit insgesamt 100 % angeben.");
-        const kind = categoryResult.rows[0].kind;
-        const { rows } = await pool.query("INSERT INTO plan_items(id,name,budget_id,category_id,kind,amount_cents,interval,share_person1_percent,share_person2_percent,start_month,end_month,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,name,budget_id AS \"budgetId\",category_id AS \"categoryId\",kind,amount_cents::text AS \"amountCents\",interval,share_person1_percent AS \"sharePerson1Percent\",share_person2_percent AS \"sharePerson2Percent\",start_month AS \"startMonth\",end_month AS \"endMonth\",note,active", [id, body.name.trim(), body.budgetId, body.categoryId, kind, amountCents, body.interval, sharePerson1Percent, sharePerson2Percent, body.startMonth, body.endMonth || null, body.note || ""]);
+      case "plan":
+      case "update-plan": {
+        const checked = await validatePlan(body);
+        if ("error" in checked) return badRequest(checked.error);
+        const v = checked.values;
+        if (body.action === "update-plan") {
+          const { rows } = await pool.query("UPDATE plan_items SET name=$2,budget_id=$3,category_id=$4,kind=$5,amount_cents=$6,interval=$7,share_person1_percent=$8,share_person2_percent=$9,start_month=$10,end_month=$11,note=$12 WHERE id=$1 RETURNING id", [body.id, v.name, v.budgetId, v.categoryId, v.kind, v.amountCents, v.interval, v.share1, v.share2, v.startMonth, v.endMonth, v.note]);
+          return rows[0] ? NextResponse.json({ ok: true }) : badRequest("Die Planposition wurde nicht gefunden.");
+        }
+        const { rows } = await pool.query("INSERT INTO plan_items(id,name,budget_id,category_id,kind,amount_cents,interval,share_person1_percent,share_person2_percent,start_month,end_month,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id", [id, v.name, v.budgetId, v.categoryId, v.kind, v.amountCents, v.interval, v.share1, v.share2, v.startMonth, v.endMonth, v.note]);
         return NextResponse.json(rows[0], { status: 201 });
       }
-      case "transfer": {
+      case "transfer":
+      case "update-transfer": {
         const amountCents = parseCents(body.amount);
-        if (!body.name?.trim() || !body.sourceBudgetId || !body.targetBudgetId || body.sourceBudgetId === body.targetBudgetId || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !/^\d{4}-\d{2}$/.test(body.startMonth)) return badRequest("Bitte gültige Umbuchungswerte angeben.");
+        if (!body.name?.trim() || !body.sourceBudgetId || !body.targetBudgetId || body.sourceBudgetId === body.targetBudgetId || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !MONTH.test(body.startMonth) || (body.endMonth && !MONTH.test(body.endMonth))) return badRequest("Bitte gültige Umbuchungswerte angeben.");
         const budgetCheck = await pool.query("SELECT id FROM budgets WHERE id = ANY($1::text[])", [[body.sourceBudgetId, body.targetBudgetId]]);
         if (budgetCheck.rows.length !== 2) return badRequest("Quell- oder Zielkonto nicht gefunden.");
+        if (body.action === "update-transfer") {
+          const { rows } = await pool.query("UPDATE transfer_plans SET name=$2,source_budget_id=$3,target_budget_id=$4,amount_cents=$5,start_month=$6,end_month=$7 WHERE id=$1 RETURNING id", [body.id, body.name.trim(), body.sourceBudgetId, body.targetBudgetId, amountCents, body.startMonth, body.endMonth || null]);
+          return rows[0] ? NextResponse.json({ ok: true }) : badRequest("Umbuchungsplan nicht gefunden.");
+        }
         const { rows } = await pool.query("INSERT INTO transfer_plans(id,name,source_budget_id,target_budget_id,amount_cents,start_month,end_month) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,source_budget_id AS \"sourceBudgetId\",target_budget_id AS \"targetBudgetId\",amount_cents::text AS \"amountCents\",start_month AS \"startMonth\",end_month AS \"endMonth\",active", [id, body.name.trim(), body.sourceBudgetId, body.targetBudgetId, amountCents, body.startMonth, body.endMonth || null]);
         return NextResponse.json(rows[0], { status: 201 });
+      }
+      case "rename-category": {
+        const name = String(body.name ?? "").trim();
+        if (!name) return badRequest("Bitte einen Kategorienamen eingeben.");
+        const { rows } = await pool.query("UPDATE categories SET name=$2 WHERE id=$1 RETURNING id", [body.id, name]);
+        return rows[0] ? NextResponse.json({ ok: true }) : badRequest("Die Kategorie wurde nicht gefunden.");
       }
       case "occurrence": {
         const actualCents = parseCents(body.actual);

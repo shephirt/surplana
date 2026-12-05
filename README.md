@@ -37,6 +37,34 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 
 Die App ist unter Port 3000 erreichbar. Das Datenbankschema wird beim App-Start aktualisiert. Für Backups kann das persistente PostgreSQL-Volume mit `pg_dump` gesichert werden.
 
+## Backups und Wiederherstellung
+
+- **Automatisch:** Der Compose-Dienst `backup` erstellt täglich einen `pg_dump` im Volume `financeview_backups`. Aufbewahrung in Tagen über `BACKUP_KEEP_DAYS` in `.env` (Standard 14).
+- **Manuell (JSON):** Im Tab „Daten“ lässt sich eine JSON-Sicherung herunterladen und wieder importieren. Der Import ersetzt alle Daten in einer Transaktion; bei einem Fehler bleibt der Bestand unverändert.
+- **Dump wiederherstellen:**
+
+```bash
+docker compose cp backup:/backups/financeview-<zeitstempel>.dump ./restore.dump
+docker compose exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < restore.dump
+```
+
+Wenn die Installation eine eigene Compose-Datei verwendet (z. B. mit zusätzlichem Reverse-Proxy-Netzwerk), muss der Dienst `backup` dort ebenfalls ergänzt werden.
+
+## Datenbank-Migrationen und Health-Check
+
+Schemaänderungen liegen versioniert in `lib/migrations.ts` und werden beim Start einmalig angewendet (Tabelle `schema_migrations`, abgesichert durch ein Advisory-Lock). Neue Migrationen werden nur am Ende der Liste ergänzt. Bestehende Datenbanken werden mit der Baseline-Migration übernommen.
+
+`GET /api/health` prüft die Datenbankverbindung (200 oder 503). Das Image enthält einen Docker-`HEALTHCHECK`, sodass `docker ps` den Zustand `healthy`/`unhealthy` anzeigt.
+
+## Entwicklung
+
+```bash
+npm test      # Unit-Tests (Node-Testrunner)
+npx tsc --noEmit && npm run lint
+```
+
+Die GitHub-Action führt Typprüfung, Lint und Tests aus, bevor das Image gebaut und veröffentlicht wird. Dependabot hält npm, Docker und Actions aktuell.
+
 **Upgrade bestehender Installationen:** PostgreSQL 18 ist ein Major-Upgrade zu PostgreSQL 17. Die Daten werden nicht automatisch migriert. Vor dem Aktualisieren der Container ein Backup der alten Datenbank erstellen und nach dem Start von PostgreSQL 18 wiederherstellen. PostgreSQL 18 verwendet ein separates Volume (`financeview_data_v18`); das bisherige Volume bleibt als Rückfallkopie erhalten. Das Backup kann so erstellt werden, solange die alte Installation noch läuft:
 
 ```bash
@@ -86,6 +114,9 @@ Da es keine Anmeldung gibt, sollte die Instanz nur im privaten Netz oder hinter 
 - Umbuchungspläne zwischen Budgets sowie manuelle Ist-Beträge
 - Zentrale Kategorien mit optionaler Unterkategorie
 - Haushaltsübersicht konsolidiert interne Umbuchungen
-- CSV-Export der Planpositionen und Umbuchungen
+- Positionen, Umbuchungen und Kategorien nachträglich bearbeiten
+- Jahresansicht mit Zahlungszeitpunkt oder Monatsdurchschnitt, kumuliertem Verlauf und Fälligkeiten
+- Berichte: Verlauf, Ausgaben/Einnahmen nach Kategorie, Aufteilung der Gemeinschaftskosten
+- CSV-Export, JSON-Sicherung/-Import und automatische Datenbank-Backups
 
-Monatliche Abweichungen einzelner Planpositionen und die Jahresansicht sind noch nicht umgesetzt.
+Monatliche Abweichungen einzelner Planpositionen sind noch nicht umgesetzt.

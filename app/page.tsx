@@ -1,26 +1,22 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Archive, ChevronLeft, ChevronRight, CircleCheck, Download, Ellipsis, Landmark, LayoutDashboard, Pencil, Plus, RefreshCw, Tags, Trash2, TrendingUp, User, Users, Wallet, X, type LucideIcon } from "lucide-react";
-
-type Budget = { id: string; name: string; kind: "PERSONAL" | "SHARED"; active: boolean; archived: boolean };
-type Category = { id: string; name: string; parentId: string | null; kind: "INCOME" | "EXPENSE"; active: boolean };
-type Plan = { id: string; name: string; budgetId: string; categoryId: string | null; kind: "INCOME" | "EXPENSE"; amountCents: string; interval: string; sharePerson1Percent: number; sharePerson2Percent: number; startMonth: string; endMonth: string | null; note: string; active: boolean };
-type Transfer = { id: string; name: string; sourceBudgetId: string; targetBudgetId: string; amountCents: string; startMonth: string; endMonth: string | null; active: boolean };
-type Occurrence = { id: string; transferPlanId: string; month: string; actualCents: string; executed: boolean };
-type Data = { budgets: Budget[]; categories: Category[]; plans: Plan[]; transfers: Transfer[]; occurrences: Occurrence[] };
+import YearView from "./components/YearView";
+import Reports from "./components/Reports";
+import DataPage from "./components/DataPage";
+import { eur, monthlyCents, type Budget, type Category, type Data, type Plan, type Transfer } from "@/lib/finance";
+import { AlertTriangle, CalendarRange, ChartColumn, Database, Save, ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Archive, ChevronLeft, ChevronRight, CircleCheck, Download, Ellipsis, Landmark, LayoutDashboard, Pencil, Plus, RefreshCw, Tags, Trash2, TrendingUp, User, Users, Wallet, X, type LucideIcon } from "lucide-react";
 
 const currentMonth = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit" }).format(new Date());
 const emptyData: Data = { budgets: [], categories: [], plans: [], transfers: [], occurrences: [] };
-const eur = (cents: number) => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cents / 100);
-const monthlyCents = (plan: Plan) => {
-  const amount = Number(plan.amountCents);
-  if (plan.interval === "QUARTERLY") return Math.round(amount / 3);
-  if (plan.interval === "HALF_YEARLY") return Math.round(amount / 6);
-  if (plan.interval === "YEARLY") return Math.round(amount / 12);
-  return amount;
+const navIcon = (item: string, shared = false): LucideIcon => item === "Übersicht" ? LayoutDashboard : item === "Gemeinschaftskonten" ? Users : item === "Kategorien" ? Tags : item === "Jahresansicht" ? CalendarRange : item === "Berichte" ? ChartColumn : item === "Daten" ? Database : shared ? Landmark : User;
+const greeting = () => {
+  const hour = Number(new Intl.DateTimeFormat("de-DE", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Berlin" }).format(new Date()));
+  return hour < 5 ? "Gute Nacht" : hour < 11 ? "Guten Morgen" : hour < 18 ? "Guten Tag" : "Guten Abend";
 };
-const navIcon = (item: string, shared = false): LucideIcon => item === "Übersicht" ? LayoutDashboard : item === "Gemeinschaftskonten" ? Users : item === "Kategorien" ? Tags : shared ? Landmark : User;
+const noticeFor: Record<string, string> = { "delete-plan": "Position gelöscht.", "delete-category": "Kategorie gelöscht.", "delete-transfer": "Umbuchung gelöscht.", "rename-budget": "Konto umbenannt.", "archive-budget": "Konto aktualisiert.", "rename-category": "Kategorie umbenannt." };
+const savedNotice: Record<string, string> = { plan: "Position gespeichert.", "update-plan": "Änderungen gespeichert.", transfer: "Umbuchung gespeichert.", "update-transfer": "Änderungen gespeichert.", budget: "Konto angelegt.", category: "Kategorie gespeichert.", occurrence: "Ist-Betrag gespeichert." };
+type Editing = { type: "plan"; plan: Plan } | { type: "transfer"; transfer: Transfer } | null;
 const periodLabel: Record<string, string> = { MONTHLY: "monatlich", QUARTERLY: "vierteljährlich", HALF_YEARLY: "halbjährlich", YEARLY: "jährlich", ONCE: "einmalig" };
 
 export default function Home() {
@@ -30,6 +26,10 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [online, setOnline] = useState(true);
+  const [hello, setHello] = useState("Hallo");
+  const [editing, setEditing] = useState<Editing>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -37,13 +37,20 @@ export default function Home() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       setData(result);
+      setOnline(true);
       setError("");
     } catch (reason) {
+      setOnline(false);
       setError(reason instanceof Error ? reason.message : "Daten konnten nicht geladen werden.");
     } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void refresh(); setHello(greeting()); }, [refresh]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 3500);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const save = async (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => {
     event.preventDefault();
@@ -56,7 +63,9 @@ export default function Home() {
       if (!response.ok) throw new Error(result.error);
       form.reset();
       await refresh();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Speichern fehlgeschlagen."); }
+      setNotice(savedNotice[action] ?? "Gespeichert.");
+      return true;
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Speichern fehlgeschlagen."); return false; }
     finally { setBusy(false); }
   };
 
@@ -73,7 +82,9 @@ export default function Home() {
         setData((current) => ({ ...current, categories: current.categories.filter((category) => category.id !== body.id) }));
       }
       await refresh();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Aktion fehlgeschlagen."); }
+      setNotice(noticeFor[body.action] ?? "Gespeichert.");
+      return true;
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Aktion fehlgeschlagen."); return false; }
     finally { setBusy(false); }
   };
 
@@ -131,7 +142,7 @@ export default function Home() {
   const sharedNet = shared.reduce((sum, budget) => sum + budgetMetrics(budget).net, 0);
 
   const monthTitle = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "Europe/Berlin" }).format(new Date(`${month}-01T12:00:00+01:00`));
-  const nav = ["Übersicht", ...personal.map((b) => b.name), "Gemeinschaftskonten", "Kategorien"];
+  const nav = ["Übersicht", ...personal.map((b) => b.name), "Gemeinschaftskonten", "Jahresansicht", "Berichte", "Kategorien", "Daten"];
   const selectedBudget = personal.find((b) => b.name === tab);
 
   return (
@@ -140,13 +151,14 @@ export default function Home() {
         <div className="brand"><div className="brand-mark"><Wallet size={16} /></div><div><strong>financeview</strong><span>Haushaltsplanung</span></div></div>
         <div className="nav-caption">MENÜ</div>
         <nav>{nav.map((item) => { const Icon = navIcon(item); return <button key={item} className={`nav-item ${tab === item ? "selected" : ""}`} onClick={() => setTab(item)}><span className="nav-icon"><Icon size={17} /></span>{item}</button>; })}</nav>
-        <div className="sidebar-bottom"><span className="status-dot" /> Lokal gehostet <span className="version">MVP</span></div>
+        <div className="sidebar-bottom"><span className={`status-dot ${online ? "" : "offline"}`} /> {online ? "Datenbank verbunden" : "Keine Verbindung"}</div>
       </aside>
 
       <section className="main-area">
         <header className="topbar"><div className="breadcrumb">Finanzplanung <span>/</span> {tab}</div><div className="top-actions"><a href="/api/export" style={{ color: "#705fe0", fontSize: 11, fontWeight: 600, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 }}><Download size={13} />CSV exportieren</a><button className="icon-button" title="Aktualisieren" onClick={() => void refresh()}><RefreshCw size={15} /></button><div className="avatar">FV</div></div></header>
         <div className="content">
-          <div className="page-heading"><div><div className="eyebrow">HAUSHALTSPLANUNG</div><h1>{tab === "Übersicht" ? "Guten Morgen 👋" : tab}</h1><p>{tab === "Übersicht" ? "Hier ist der Überblick über eure Finanzen." : `Planung und Entwicklung für ${tab.toLowerCase()}.`}</p></div><div className="month-picker"><button aria-label="Vormonat" onClick={() => setMonth((v) => { const d = new Date(`${v}-01T12:00:00`); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })}><ChevronLeft size={18} /></button><span>{monthTitle}</span><button aria-label="Nächster Monat" onClick={() => setMonth((v) => { const d = new Date(`${v}-01T12:00:00`); d.setMonth(d.getMonth() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })}><ChevronRight size={18} /></button></div></div>
+          <div className="page-heading"><div><div className="eyebrow">HAUSHALTSPLANUNG</div><h1>{tab === "Übersicht" ? hello : tab}</h1><p>{tab === "Übersicht" ? "Hier ist der Überblick über eure Finanzen." : `Planung und Entwicklung für ${tab.toLowerCase()}.`}</p></div><div className="month-picker"><button aria-label="Vormonat" onClick={() => setMonth((v) => { const d = new Date(`${v}-01T12:00:00`); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })}><ChevronLeft size={18} /></button><span>{monthTitle}</span><button aria-label="Nächster Monat" onClick={() => setMonth((v) => { const d = new Date(`${v}-01T12:00:00`); d.setMonth(d.getMonth() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })}><ChevronRight size={18} /></button></div></div>
+          {notice && <div className="toast" role="status"><CircleCheck size={15} />{notice}</div>}
           {error && <div className="alert"><span>{error}</span><button aria-label="Meldung schließen" onClick={() => setError("")}><X size={15} /></button></div>}
           {loading ? <div className="loading">Daten werden geladen …</div> : <>
             {tab === "Übersicht" && <>
@@ -162,7 +174,7 @@ export default function Home() {
               <section className="panel transfer-panel"><div className="panel-heading"><div><h2>Umbuchungen</h2><p>Plan und tatsächliche Ausführung</p></div><span className="transfer-symbol"><ArrowLeftRight size={16} /></span></div><div className="transfer-list">{transfers.slice(0, 6).map((transfer) => { const occurrence = data.occurrences.find((item) => item.transferPlanId === transfer.id && item.month === month && item.executed); return <div className="transfer-row" key={transfer.id}><div className="transfer-route"><div className="route-icon"><ArrowLeftRight size={15} /></div><div><strong>{transfer.name}</strong><small>{budgetName(transfer.sourceBudgetId)} → {budgetName(transfer.targetBudgetId)}</small></div></div><div className="transfer-amount"><strong>{eur(Number(transfer.amountCents))}</strong><small>{occurrence ? `Ist ${eur(Number(occurrence.actualCents))}` : "Noch offen"}</small></div></div>; })}{transfers.length === 0 && <div className="empty transfer-empty">Noch keine Umbuchungen geplant.</div>}</div><button className="panel-link" onClick={() => setTab("Gemeinschaftskonten")}>Alle Umbuchungen ansehen <ArrowRight size={14} /></button></section></div>
             </>}
 
-            {selectedBudget && <BudgetDetail budget={selectedBudget} plans={plans.filter((p) => p.budgetId === selectedBudget.id)} metrics={budgetMetrics(selectedBudget)} categories={data.categories} save={save} busy={busy} month={month} onDelete={(id) => void action({ action: "delete-plan", id })} />}
+            {selectedBudget && <BudgetDetail budget={selectedBudget} plans={plans.filter((p) => p.budgetId === selectedBudget.id)} metrics={budgetMetrics(selectedBudget)} categories={data.categories} save={save} busy={busy} month={month} onDelete={(id) => { if (window.confirm("Planposition wirklich löschen?")) void action({ action: "delete-plan", id }); }} onEdit={(plan) => setEditing({ type: "plan", plan })} />}
 
             {tab === "Gemeinschaftskonten" && <div className="management-layout"><section className="management-main"><div className="section-title"><div><h2>Gemeinschaftskonten</h2><p>Verwaltet gemeinsame Ausgaben auf beliebig vielen Konten.</p></div></div><div className="shared-account-grid">{shared.map((budget) => <SharedAccount key={budget.id} budget={budget} metrics={budgetMetrics(budget)} rename={(name) => void action({ action: "rename-budget", id: budget.id, name })} archive={() => void action({ action: "archive-budget", id: budget.id })} />)}{shared.length === 0 && <div className="empty account-empty">Noch keine Gemeinschaftskonten. Lege rechts euer erstes Konto an.</div>}</div>
               <div className="section-title inner-title"><div><h2>Planpositionen & Transfers</h2><p>Ein- und Auszahlungen für {monthTitle}</p></div></div>
@@ -171,17 +183,24 @@ export default function Home() {
                   const monthlyAmount = monthlyCents(plan);
                   const person1Amount = Math.round(monthlyAmount * plan.sharePerson1Percent / 100);
                   const person2Amount = monthlyAmount - person1Amount;
-                  return <tr key={plan.id}><td><div className="row-title">{plan.name}</div><div className="row-sub">{categoryName(plan.categoryId)}{plan.kind === "EXPENSE" ? ` · Person 1 ${plan.sharePerson1Percent}% (${eur(person1Amount)}) · Person 2 ${plan.sharePerson2Percent}% (${eur(person2Amount)})` : ""}</div></td><td>{budgetName(plan.budgetId)}</td><td><span className={`type-dot ${plan.kind === "INCOME" ? "dot-income" : "dot-expense"}`} />{plan.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</td><td>{periodLabel[plan.interval]}</td><td className="right amount">{eur(monthlyAmount)}</td><td><button className="delete-button" title="Position löschen" aria-label="Position löschen" onClick={() => void action({ action: "delete-plan", id: plan.id })}><Trash2 size={14} /></button></td></tr>;
+                  return <tr key={plan.id}><td><div className="row-title">{plan.name}</div><div className="row-sub">{categoryName(plan.categoryId)}{plan.kind === "EXPENSE" ? ` · Person 1 ${plan.sharePerson1Percent}% (${eur(person1Amount)}) · Person 2 ${plan.sharePerson2Percent}% (${eur(person2Amount)})` : ""}</div></td><td>{budgetName(plan.budgetId)}</td><td><span className={`type-dot ${plan.kind === "INCOME" ? "dot-income" : "dot-expense"}`} />{plan.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</td><td>{periodLabel[plan.interval]}</td><td className="right amount">{eur(monthlyAmount)}</td><td className="row-actions"><button className="edit-button" title="Position bearbeiten" aria-label="Position bearbeiten" onClick={() => setEditing({ type: "plan", plan })}><Pencil size={14} /></button><button className="delete-button" title="Position löschen" aria-label="Position löschen" onClick={() => { if (window.confirm(`Position „${plan.name}“ wirklich löschen?`)) void action({ action: "delete-plan", id: plan.id }); }}><Trash2 size={14} /></button></td></tr>;
                 })}
                 {sharedPlans.length === 0 && <tr><td colSpan={6} className="empty">Keine gemeinschaftlichen Planpositionen.</td></tr>}
               </tbody></table></div></section>
-              <section className="panel transfer-management"><div className="panel-heading"><div><h2>Umbuchungen im Monat</h2><p>Interne Transfers werden in der Gesamtsumme konsolidiert.</p></div></div>{transfers.map((transfer) => { const occurrence = data.occurrences.find((item) => item.transferPlanId === transfer.id && item.month === month && item.executed); return <div className="manage-transfer-row" key={transfer.id}><div><strong>{transfer.name}</strong><small>{budgetName(transfer.sourceBudgetId)} → {budgetName(transfer.targetBudgetId)}</small></div><span>{eur(Number(transfer.amountCents))} geplant</span><form onSubmit={(event) => void save(event, "occurrence", { transferPlanId: transfer.id, month })}><label className="inline-label">Ist €<input name="actual" type="number" step="0.01" min="0" defaultValue={occurrence ? (Number(occurrence.actualCents) / 100).toFixed(2) : ""} placeholder="0,00" /></label><button className="small-button" type="submit" disabled={busy}>Ist speichern</button></form></div>; })}{transfers.length === 0 && <div className="empty">Noch keine Umbuchungspläne.</div>}</section>
+              <section className="panel transfer-management"><div className="panel-heading"><div><h2>Umbuchungen im Monat</h2><p>Interne Transfers werden in der Gesamtsumme konsolidiert.</p></div></div>{transfers.map((transfer) => { const occurrence = data.occurrences.find((item) => item.transferPlanId === transfer.id && item.month === month && item.executed); return <div className="manage-transfer-row" key={transfer.id}><div><strong>{transfer.name}</strong><small>{budgetName(transfer.sourceBudgetId)} → {budgetName(transfer.targetBudgetId)}</small></div><span>{eur(Number(transfer.amountCents))} geplant</span><span className="row-actions"><button className="edit-button" title="Umbuchung bearbeiten" aria-label="Umbuchung bearbeiten" onClick={() => setEditing({ type: "transfer", transfer })}><Pencil size={14} /></button><button className="delete-button" title="Umbuchung löschen" aria-label="Umbuchung löschen" onClick={() => { if (window.confirm(`Umbuchung „${transfer.name}“ wirklich löschen?`)) void action({ action: "delete-transfer", id: transfer.id }); }}><Trash2 size={14} /></button></span><form onSubmit={(event) => void save(event, "occurrence", { transferPlanId: transfer.id, month })}><label className="inline-label">Ist €<input name="actual" type="number" step="0.01" min="0" defaultValue={occurrence ? (Number(occurrence.actualCents) / 100).toFixed(2) : ""} placeholder="0,00" /></label><button className="small-button" type="submit" disabled={busy}>Ist speichern</button></form></div>; })}{transfers.length === 0 && <div className="empty">Noch keine Umbuchungspläne.</div>}</section>
             </section><aside className="management-side"><section className="panel form-panel"><div className="panel-heading"><div><h2>Konto hinzufügen</h2><p>Ein weiteres Gemeinschaftskonto anlegen</p></div></div><form onSubmit={(event) => void save(event, "budget")}><label>Kontoname<input name="name" placeholder="z. B. Urlaubskonto" required /></label><button className="primary-button" disabled={busy}><Plus size={14} /> Gemeinschaftskonto anlegen</button></form></section>
               <section className="panel form-panel"><div className="panel-heading"><div><h2>Planposition anlegen</h2><p>Einnahme oder Ausgabe planen</p></div></div><PlanForm budgets={shared} categories={data.categories} month={month} save={save} busy={busy} /></section>
               <section className="panel form-panel"><div className="panel-heading"><div><h2>Umbuchung planen</h2><p>Zwischen beliebigen Budgets transferieren</p></div></div><TransferForm budgets={activeBudgets} month={month} save={save} busy={busy} /></section></aside></div>}
 
-            {tab === "Kategorien" && <CategoryPage categories={data.categories} save={save} busy={busy} onDelete={(id) => void action({ action: "delete-category", id })} />}
+            {tab === "Jahresansicht" && <YearView plans={data.plans} budgets={data.budgets} initialYear={Number(month.slice(0, 4))} />}
+            {tab === "Berichte" && <Reports plans={data.plans} categories={data.categories} budgets={data.budgets} month={month} monthTitle={monthTitle} />}
+            {tab === "Daten" && <DataPage onImported={refresh} onError={setError} onNotice={setNotice} />}
+            {tab === "Kategorien" && <CategoryPage categories={data.categories} save={save} busy={busy} onDelete={(id) => void action({ action: "delete-category", id })} onRename={(id, name) => void action({ action: "rename-category", id, name })} />}
           </>}
+          {editing && <div className="dialog-backdrop" onClick={() => setEditing(null)}><div className="dialog" role="dialog" aria-modal="true" aria-label="Bearbeiten" onClick={(event) => event.stopPropagation()}>
+            <div className="panel-heading"><div><h2>{editing.type === "plan" ? "Position bearbeiten" : "Umbuchung bearbeiten"}</h2><p>{editing.type === "plan" ? editing.plan.name : editing.transfer.name}</p></div><button className="icon-button" aria-label="Schließen" onClick={() => setEditing(null)}><X size={15} /></button></div>
+            {editing.type === "plan" ? <PlanForm key={editing.plan.id} initial={editing.plan} budgets={data.budgets.filter((b) => b.id === editing.plan.budgetId)} categories={data.categories} month={month} save={save} busy={busy} onSaved={() => setEditing(null)} /> : <TransferForm key={editing.transfer.id} initial={editing.transfer} budgets={activeBudgets} month={month} save={save} busy={busy} onSaved={() => setEditing(null)} />}
+          </div></div>}
           <footer className="footer"><span>FinanceView · Private Finanzplanung</span><span>Alle Beträge in Euro · Europe/Berlin</span></footer>
         </div>
       </section>
@@ -203,7 +222,7 @@ function BudgetCard({ budget, metrics, shared = false }: { budget: Budget; metri
   </article>;
 }
 
-function BudgetDetail({ budget, plans, metrics, categories, save, busy, month, onDelete }: { budget: Budget; plans: Plan[]; metrics: { income: number; expense: number; incoming: number; outgoing: number; actualIncoming: number; actualOutgoing: number; sharedExpenseShare: number; net: number }; categories: Category[]; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<void>; busy: boolean; month: string; onDelete: (id: string) => void }) {
+function BudgetDetail({ budget, plans, metrics, categories, save, busy, month, onDelete, onEdit }: { budget: Budget; plans: Plan[]; metrics: { income: number; expense: number; incoming: number; outgoing: number; actualIncoming: number; actualOutgoing: number; sharedExpenseShare: number; net: number }; categories: Category[]; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<boolean>; busy: boolean; month: string; onDelete: (id: string) => void; onEdit: (plan: Plan) => void }) {
   return <>
     <div className="summary-grid detail-summary">
       <article className="summary-card"><div className="card-top"><span>Einnahmen</span><span className="card-icon green"><ArrowDownLeft size={15} /></span></div><strong>{eur(metrics.income)}</strong><small>Monatswerte</small></article>
@@ -212,12 +231,12 @@ function BudgetDetail({ budget, plans, metrics, categories, save, busy, month, o
       <article className="summary-card total-card"><div className="card-top"><span>Verfügbarer Restbetrag</span><span className="card-icon purple"><Wallet size={15} /></span></div><strong>{eur(metrics.net)}</strong><small>Nach Ausgaben und Einzahlungen</small></article>
     </div>
     {metrics.sharedExpenseShare > 0 && <p style={{ margin: "-5px 0 16px", color: "#777e8d", fontSize: 12 }}>Dein Anteil an den geplanten Gemeinschaftsausgaben: <strong>{eur(metrics.sharedExpenseShare)}</strong>. Er ist bereits durch die Gemeinschaftsausgaben berücksichtigt und wird nicht erneut vom Restbetrag abgezogen.</p>}
-    <div className="management-layout"><section className="management-main"><section className="panel"><div className="panel-heading"><div><h2>Planpositionen</h2><p>{budget.name} · Stand {month}</p></div></div><div className="table-wrap"><table><thead><tr><th>POSITION</th><th>KATEGORIE</th><th>PERIODE</th><th className="right">MONATSWERT</th><th /></tr></thead><tbody>{plans.map((plan) => <tr key={plan.id}><td><div className="row-title">{plan.name}</div><div className="row-sub">{plan.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</div></td><td>{categories.find((category) => category.id === plan.categoryId)?.name ?? "Ohne Kategorie"}</td><td>{periodLabel[plan.interval]} · {eur(Number(plan.amountCents))}</td><td className="right amount">{eur(monthlyCents(plan))}</td><td><button className="delete-button" title="Planposition löschen" aria-label="Planposition löschen" onClick={() => onDelete(plan.id)}><Trash2 size={14} /></button></td></tr>)}{plans.length === 0 && <tr><td colSpan={5} className="empty">Für diesen Monat gibt es noch keine Positionen.</td></tr>}</tbody></table></div></section></section><aside className="management-side"><section className="panel form-panel"><div className="panel-heading"><div><h2>Position hinzufügen</h2><p>Neue Einnahme oder Ausgabe</p></div></div><PlanForm budgets={[budget]} categories={categories} month={month} save={save} busy={busy} /></section></aside></div>
+    <div className="management-layout"><section className="management-main"><section className="panel"><div className="panel-heading"><div><h2>Planpositionen</h2><p>{budget.name} · Stand {month}</p></div></div><div className="table-wrap"><table><thead><tr><th>POSITION</th><th>KATEGORIE</th><th>PERIODE</th><th className="right">MONATSWERT</th><th /></tr></thead><tbody>{plans.map((plan) => <tr key={plan.id}><td><div className="row-title">{plan.name}</div><div className="row-sub">{plan.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</div></td><td>{categories.find((category) => category.id === plan.categoryId)?.name ?? "Ohne Kategorie"}</td><td>{periodLabel[plan.interval]} · {eur(Number(plan.amountCents))}</td><td className="right amount">{eur(monthlyCents(plan))}</td><td className="row-actions"><button className="edit-button" title="Planposition bearbeiten" aria-label="Planposition bearbeiten" onClick={() => onEdit(plan)}><Pencil size={14} /></button><button className="delete-button" title="Planposition löschen" aria-label="Planposition löschen" onClick={() => onDelete(plan.id)}><Trash2 size={14} /></button></td></tr>)}{plans.length === 0 && <tr><td colSpan={5} className="empty">Für diesen Monat gibt es noch keine Positionen.</td></tr>}</tbody></table></div></section></section><aside className="management-side"><section className="panel form-panel"><div className="panel-heading"><div><h2>Position hinzufügen</h2><p>Neue Einnahme oder Ausgabe</p></div></div><PlanForm budgets={[budget]} categories={categories} month={month} save={save} busy={busy} /></section></aside></div>
   </>;
 }
 
-function PlanForm({ budgets, categories, month, save, busy }: { budgets: Budget[]; categories: Category[]; month: string; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<void>; busy: boolean }) {
-  const [categoryId, setCategoryId] = useState("");
+function PlanForm({ budgets, categories, month, save, busy, initial, onSaved }: { budgets: Budget[]; categories: Category[]; month: string; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<boolean>; busy: boolean; initial?: Plan; onSaved?: () => void }) {
+  const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
   const [splitError, setSplitError] = useState("");
   const hasSharedBudget = budgets.some((budget) => budget.kind === "SHARED");
   const selectedCategory = categories.find((category) => category.id === categoryId);
@@ -232,25 +251,25 @@ function PlanForm({ budgets, categories, month, save, busy }: { budgets: Budget[
       return;
     }
     setSplitError("");
-    void save(event, "plan", { sharePerson1Percent: String(sharePerson1Percent), sharePerson2Percent: String(sharePerson2Percent) });
+    void save(event, initial ? "update-plan" : "plan", { sharePerson1Percent: String(sharePerson1Percent), sharePerson2Percent: String(sharePerson2Percent), ...(initial ? { id: initial.id } : {}) }).then((ok) => { if (ok) onSaved?.(); });
   };
   return <form onSubmit={submit}>
-    <label>Bezeichnung<input name="name" placeholder="z. B. Miete" required /></label>
+    <label>Bezeichnung<input name="name" placeholder="z. B. Miete" defaultValue={initial?.name} required /></label>
     <label>Budget<select name="budgetId" required>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
     <div className="form-two"><label>Kategorie<select name="categoryId" value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setSplitError(""); }} required><option value="" disabled>Bitte auswählen</option>{categories.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name}{c.parentId ? " · Unterkategorie" : ""}</option>)}</select></label><label>Art<input value={kind === "INCOME" ? "Einnahme" : kind === "EXPENSE" ? "Ausgabe" : "Wird durch Kategorie bestimmt"} readOnly /></label></div>
     {hasSharedBudget && kind === "EXPENSE" && <>
-      <div className="form-two"><label>Anteil Person 1 (%)<input name="sharePerson1Percent" type="number" min="0" max="100" step="1" defaultValue="50" required /></label><label>Anteil Person 2 (%)<input name="sharePerson2Percent" type="number" min="0" max="100" step="1" defaultValue="50" required /></label></div>
+      <div className="form-two"><label>Anteil Person 1 (%)<input name="sharePerson1Percent" type="number" min="0" max="100" step="1" defaultValue={initial?.sharePerson1Percent ?? 50} required /></label><label>Anteil Person 2 (%)<input name="sharePerson2Percent" type="number" min="0" max="100" step="1" defaultValue={initial?.sharePerson2Percent ?? 50} required /></label></div>
       <small style={{ marginTop: -7, color: "#858b9a", fontSize: 10 }}>Standard ist 50:50. Beide Anteile müssen zusammen 100 % ergeben.</small>
       {splitError && <div className="alert" role="alert">{splitError}</div>}
     </>}
-    <div className="form-two"><label>Betrag €<input name="amount" type="number" min="0.01" step="0.01" placeholder="0,00" required /></label><label>Intervall<select name="interval"><option value="MONTHLY">Monatlich</option><option value="QUARTERLY">Vierteljährlich</option><option value="HALF_YEARLY">Halbjährlich</option><option value="YEARLY">Jährlich</option><option value="ONCE">Einmalig</option></select></label></div>
-    <label>Ab Monat<input name="startMonth" type="month" defaultValue={month} required /></label>
-    <label>Ende (optional)<input name="endMonth" type="month" /></label><label>Notiz<input name="note" placeholder="Optional" /></label><button className="primary-button" disabled={busy}><Plus size={14} /> Position speichern</button>
+    <div className="form-two"><label>Betrag €<input name="amount" type="number" min="0.01" step="0.01" placeholder="0,00" defaultValue={initial ? (Number(initial.amountCents) / 100).toFixed(2) : undefined} required /></label><label>Intervall<select name="interval" defaultValue={initial?.interval ?? "MONTHLY"}><option value="MONTHLY">Monatlich</option><option value="QUARTERLY">Vierteljährlich</option><option value="HALF_YEARLY">Halbjährlich</option><option value="YEARLY">Jährlich</option><option value="ONCE">Einmalig</option></select></label></div>
+    <label>Ab Monat<input name="startMonth" type="month" defaultValue={initial?.startMonth ?? month} required /></label>
+    <label>Ende (optional)<input name="endMonth" type="month" defaultValue={initial?.endMonth ?? ""} /></label><label>Notiz<input name="note" placeholder="Optional" defaultValue={initial?.note} /></label><button className="primary-button" disabled={busy}>{initial ? <><Save size={14} /> Änderungen speichern</> : <><Plus size={14} /> Position speichern</>}</button>
   </form>;
 }
 
-function TransferForm({ budgets, month, save, busy }: { budgets: Budget[]; month: string; save: (event: FormEvent<HTMLFormElement>, action: string) => Promise<void>; busy: boolean }) {
-  return <form onSubmit={(event) => void save(event, "transfer")}><label>Bezeichnung<input name="name" placeholder="z. B. Haushaltsbeitrag" required /></label><label>Von<select name="sourceBudgetId" required>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>An<select name="targetBudgetId" required defaultValue={budgets[1]?.id ?? ""}>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label><div className="form-two"><label>Betrag €<input name="amount" type="number" min="0.01" step="0.01" required /></label><label>Ab Monat<input name="startMonth" type="month" defaultValue={month} required /></label></div><label>Ende (optional)<input name="endMonth" type="month" /></label><button className="primary-button" disabled={busy}><ArrowLeftRight size={14} /> Umbuchung planen</button></form>;
+function TransferForm({ budgets, month, save, busy, initial, onSaved }: { budgets: Budget[]; month: string; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<boolean>; busy: boolean; initial?: Transfer; onSaved?: () => void }) {
+  return <form onSubmit={(event) => void save(event, initial ? "update-transfer" : "transfer", initial ? { id: initial.id } : undefined).then((ok) => { if (ok) onSaved?.(); })}><label>Bezeichnung<input name="name" placeholder="z. B. Haushaltsbeitrag" defaultValue={initial?.name} required /></label><label>Von<select name="sourceBudgetId" defaultValue={initial?.sourceBudgetId} required>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>An<select name="targetBudgetId" required defaultValue={initial?.targetBudgetId ?? budgets[1]?.id ?? ""}>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label><div className="form-two"><label>Betrag €<input name="amount" type="number" min="0.01" step="0.01" defaultValue={initial ? (Number(initial.amountCents) / 100).toFixed(2) : undefined} required /></label><label>Ab Monat<input name="startMonth" type="month" defaultValue={initial?.startMonth ?? month} required /></label></div><label>Ende (optional)<input name="endMonth" type="month" defaultValue={initial?.endMonth ?? ""} /></label><button className="primary-button" disabled={busy}>{initial ? <><Save size={14} /> Änderungen speichern</> : <><ArrowLeftRight size={14} /> Umbuchung planen</>}</button></form>;
 }
 
 function SharedAccount({ budget, metrics, rename, archive }: { budget: Budget; metrics: { income: number; expense: number; incoming: number; outgoing: number; net: number }; rename: (name: string) => void; archive: () => void }) {
@@ -258,14 +277,14 @@ function SharedAccount({ budget, metrics, rename, archive }: { budget: Budget; m
   return <article className="shared-account-card"><div className="account-card-top"><div className="budget-avatar avatar-blue"><Landmark size={16} /></div><span className="account-menu"><button title="Umbenennen" aria-label="Umbenennen" onClick={() => setEditing((v) => !v)}><Pencil size={13} /></button><button title="Archivieren" aria-label="Archivieren" onClick={archive}><Archive size={13} /></button></span></div>{editing ? <form className="rename-form" onSubmit={(event) => { event.preventDefault(); const input = new FormData(event.currentTarget).get("name"); if (typeof input === "string" && input.trim()) rename(input.trim()); setEditing(false); }}><input name="name" defaultValue={budget.name} autoFocus /><button>OK</button></form> : <><h3>{budget.name}</h3><span className="account-caption">Gemeinschaftskonto</span></>}<div className="account-balance"><small>Verfügbarer Planbetrag</small><strong className={metrics.net < 0 ? "negative" : ""}>{eur(metrics.net)}</strong></div><div className="account-mini-stats"><span>Einzahlungen <b>{eur(metrics.income + metrics.incoming)}</b></span><span>Ausgaben <b>{eur(metrics.expense + metrics.outgoing)}</b></span></div></article>;
 }
 
-function CategoryPage({ categories, save, busy, onDelete }: { categories: Category[]; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<void>; busy: boolean; onDelete: (id: string) => void }) {
+function CategoryPage({ categories, save, busy, onDelete, onRename }: { categories: Category[]; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<boolean>; busy: boolean; onDelete: (id: string) => void; onRename: (id: string, name: string) => void }) {
   const [parentId, setParentId] = useState("");
   const [kind, setKind] = useState<"INCOME" | "EXPENSE">("EXPENSE");
   const parent = categories.find((category) => category.id === parentId);
   const inheritedKind = parent?.kind;
   return <div className="management-layout">
     <section className="management-main"><section className="panel"><div className="panel-heading"><div><h2>Kategorien & Unterkategorien</h2><p>Die Kategorie legt fest, ob eine Position eine Einnahme oder Ausgabe ist.</p></div></div><div className="category-list">
-      {categories.map((category) => <div key={category.id} className={`category-row ${category.parentId ? "child-category" : ""}`}><span className="category-dot" /><strong>{category.name}</strong>{category.parentId && <span className="category-parent">Unterkategorie</span>}<span className="pill">{category.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</span><button className="delete-button" title="Kategorie löschen; Planpositionen bleiben erhalten" aria-label={`Kategorie ${category.name} löschen`} onClick={() => { if (window.confirm(`Kategorie „${category.name}“ löschen? Vorhandene Planpositionen bleiben erhalten und werden ohne Kategorie geführt.`)) onDelete(category.id); }}><Trash2 size={14} /></button></div>)}
+      {categories.map((category) => <div key={category.id} className={`category-row ${category.parentId ? "child-category" : ""}`}><span className="category-dot" /><strong>{category.name}</strong>{category.parentId && <span className="category-parent">Unterkategorie</span>}<span className="pill">{category.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</span><button className="edit-button" title="Kategorie umbenennen" aria-label={`Kategorie ${category.name} umbenennen`} onClick={() => { const name = window.prompt("Neuer Name der Kategorie", category.name); if (name && name.trim() && name.trim() !== category.name) onRename(category.id, name.trim()); }}><Pencil size={14} /></button><button className="delete-button" title="Kategorie löschen; Planpositionen bleiben erhalten" aria-label={`Kategorie ${category.name} löschen`} onClick={() => { if (window.confirm(`Kategorie „${category.name}“ löschen? Vorhandene Planpositionen bleiben erhalten und werden ohne Kategorie geführt.`)) onDelete(category.id); }}><Trash2 size={14} /></button></div>)}
       {categories.length === 0 && <div className="empty">Noch keine Kategorien vorhanden.</div>}
     </div></section></section>
     <aside className="management-side"><section className="panel form-panel"><div className="panel-heading"><div><h2>Kategorie hinzufügen</h2><p>Hauptkategorie oder Unterkategorie</p></div></div><form onReset={() => { setParentId(""); setKind("EXPENSE"); }} onSubmit={(event) => void save(event, "category", { kind: inheritedKind ?? kind })}>
