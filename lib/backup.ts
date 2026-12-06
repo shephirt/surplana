@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { isCategoryIcon, isCostType } from "./category-icons.ts";
 
 export const BACKUP_FORMAT = "surplana-backup";
 // Backups created before the rename keep working.
@@ -19,7 +20,7 @@ const cents = (value: unknown) => typeof value === "string" ? /^\d{1,15}$/.test(
 /** Returns an error message, or null if the payload is valid. */
 export function validateBackup(input: unknown): string | null {
   if (!isRow(input)) return "Ungültige Sicherungsdatei.";
-  if (input.format !== BACKUP_FORMAT && !LEGACY_BACKUP_FORMATS.includes(input.format as string)) return "Das ist keine Surplana-Sicherung.";
+  if (input.format !== BACKUP_FORMAT && !LEGACY_BACKUP_FORMATS.includes(input.format as string)) return "Das ist keine SurPlana-Sicherung.";
   if (input.version !== BACKUP_VERSION) return `Nicht unterstützte Version: ${String(input.version)}.`;
   const data = input.data;
   if (!isRow(data)) return "Die Sicherung enthält keine Daten.";
@@ -34,7 +35,7 @@ export function validateBackup(input: unknown): string | null {
   }
   const budgetIds = ids(d.budgets), categoryIds = ids(d.categories), transferIds = ids(d.transfers);
   if (!d.budgets.every((b) => str(b.name) && (b.kind === "PERSONAL" || b.kind === "SHARED") && bool(b.active) && bool(b.archived))) return "Ungültige Konten in der Sicherung.";
-  if (!d.categories.every((c) => str(c.name) && (c.kind === "INCOME" || c.kind === "EXPENSE") && bool(c.active) && (c.parentId == null || categoryIds.has(c.parentId)))) return "Ungültige Kategorien in der Sicherung.";
+  if (!d.categories.every((c) => str(c.name) && (c.kind === "INCOME" || c.kind === "EXPENSE") && bool(c.active) && (c.icon == null || isCategoryIcon(c.icon)) && (c.costType == null || isCostType(c.costType)) && (c.parentId == null || categoryIds.has(c.parentId)))) return "Ungültige Kategorien in der Sicherung.";
   if (!d.plans.every((p) => str(p.name) && budgetIds.has(p.budgetId) && (p.categoryId == null || categoryIds.has(p.categoryId)) && (p.kind === "INCOME" || p.kind === "EXPENSE") && cents(p.amountCents) && Number(p.amountCents) > 0 && INTERVALS.includes(p.interval as string) && Number.isInteger(p.sharePerson1Percent) && Number.isInteger(p.sharePerson2Percent) && (p.sharePerson1Percent as number) + (p.sharePerson2Percent as number) === 100 && MONTH.test(String(p.startMonth)) && (p.endMonth == null || MONTH.test(String(p.endMonth))) && bool(p.active))) return "Ungültige Planpositionen in der Sicherung.";
   if (!d.transfers.every((t) => str(t.name) && budgetIds.has(t.sourceBudgetId) && budgetIds.has(t.targetBudgetId) && t.sourceBudgetId !== t.targetBudgetId && cents(t.amountCents) && Number(t.amountCents) > 0 && MONTH.test(String(t.startMonth)) && (t.endMonth == null || MONTH.test(String(t.endMonth))) && bool(t.active))) return "Ungültige Umbuchungen in der Sicherung.";
   if (!d.occurrences.every((o) => transferIds.has(o.transferPlanId) && MONTH.test(String(o.month)) && cents(o.actualCents) && bool(o.executed))) return "Ungültige Ist-Beträge in der Sicherung.";
@@ -52,7 +53,7 @@ export async function restoreBackup(pool: Pool, data: BackupPayload) {
     await client.query("DELETE FROM categories");
     await client.query("DELETE FROM budgets");
     for (const b of data.budgets) await client.query("INSERT INTO budgets(id,name,kind,active,archived) VALUES($1,$2,$3,$4,$5)", [b.id, b.name, b.kind, b.active, b.archived]);
-    for (const c of data.categories) await client.query("INSERT INTO categories(id,name,kind,active) VALUES($1,$2,$3,$4)", [c.id, c.name, c.kind, c.active]);
+    for (const c of data.categories) await client.query("INSERT INTO categories(id,name,kind,icon,cost_type,active) VALUES($1,$2,$3,$4,$5,$6)", [c.id, c.name, c.kind, c.icon ?? null, c.kind === "EXPENSE" ? c.costType ?? null : null, c.active]);
     for (const c of data.categories) if (c.parentId) await client.query("UPDATE categories SET parent_id=$2 WHERE id=$1", [c.id, c.parentId]);
     for (const p of data.plans) await client.query("INSERT INTO plan_items(id,name,budget_id,category_id,kind,amount_cents,interval,share_person1_percent,share_person2_percent,start_month,end_month,note,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)", [p.id, p.name, p.budgetId, p.categoryId ?? null, p.kind, String(p.amountCents), p.interval, p.sharePerson1Percent, p.sharePerson2Percent, p.startMonth, p.endMonth ?? null, typeof p.note === "string" ? p.note : "", p.active]);
     for (const t of data.transfers) await client.query("INSERT INTO transfer_plans(id,name,source_budget_id,target_budget_id,amount_cents,start_month,end_month,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", [t.id, t.name, t.sourceBudgetId, t.targetBudgetId, String(t.amountCents), t.startMonth, t.endMonth ?? null, t.active]);

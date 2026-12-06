@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Surplana — Haushaltsplanung",
+  title: "SurPlana — Haushaltsplanung",
   description: "Gemeinsame Finanzplanung für zwei Personen und mehrere Gemeinschaftskonten.",
 };
 

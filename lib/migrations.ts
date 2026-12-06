@@ -96,6 +96,21 @@ export const migrations: Migration[] = [
       }
     },
   },
+  {
+    version: 2,
+    name: "category icons",
+    up: async (client) => {
+      await client.query("ALTER TABLE categories ADD COLUMN IF NOT EXISTS icon TEXT");
+    },
+  },
+  {
+    version: 3,
+    name: "category cost type",
+    up: async (client) => {
+      await client.query("ALTER TABLE categories ADD COLUMN IF NOT EXISTS cost_type TEXT");
+      await client.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'categories_cost_type_check') THEN ALTER TABLE categories ADD CONSTRAINT categories_cost_type_check CHECK (cost_type IN ('FIXED', 'VARIABLE')); END IF; END $$;");
+    },
+  },
 ];
 
 const LOCK_ID = 727_001; // arbitrary app-wide advisory lock key

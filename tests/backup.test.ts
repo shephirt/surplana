@@ -26,3 +26,8 @@ test("rejects broken references and values", () => {
   const c = valid(); c.data.plans[0].interval = "BOGUS"; assert.ok(validateBackup(c));
   const d = valid(); d.data.budgets.push({ ...d.data.budgets[0] }); assert.ok(validateBackup(d));
 });
+
+test("validates category icons", () => {
+  const ok = valid(); (ok.data.categories[0] as Record<string, unknown>).icon = "House"; assert.equal(validateBackup(ok), null);
+  const bad = valid(); (bad.data.categories[0] as Record<string, unknown>).icon = "Nope"; assert.ok(validateBackup(bad));
+});

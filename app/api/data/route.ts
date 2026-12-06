@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureDatabase, pool } from "@/lib/db";
 import { loadAll } from "@/lib/data";
+import { isCategoryIcon, isCostType } from "@/lib/category-icons";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -66,8 +67,8 @@ export async function POST(request: Request) {
       case "rename-budget": {
         const name = String(body.name ?? "").trim();
         if (!name) return badRequest("Bitte einen Kontonamen eingeben.");
-        const { rows } = await pool.query("UPDATE budgets SET name=$2 WHERE id=$1 AND kind='SHARED' RETURNING id,name,kind,active,archived", [body.id, name]);
-        return rows[0] ? NextResponse.json(rows[0]) : badRequest("Gemeinschaftskonto nicht gefunden.");
+        const { rows } = await pool.query("UPDATE budgets SET name=$2 WHERE id=$1 RETURNING id,name,kind,active,archived", [body.id, name]);
+        return rows[0] ? NextResponse.json(rows[0]) : badRequest("Konto nicht gefunden.");
       }
       case "archive-budget": {
         const { rows } = await pool.query("UPDATE budgets SET archived=NOT archived, active=archived WHERE id=$1 AND kind='SHARED' RETURNING id", [body.id]);
@@ -83,7 +84,10 @@ export async function POST(request: Request) {
           kind = parent.rows[0].kind;
         }
         if (kind !== "INCOME" && kind !== "EXPENSE") return badRequest("Bitte die Kategorieart auswählen.");
-        const { rows } = await pool.query("INSERT INTO categories(id,name,parent_id,kind) VALUES($1,$2,$3,$4) RETURNING id,name,parent_id AS \"parentId\",kind,active", [id, name, body.parentId || null, kind]);
+        if (body.icon && !isCategoryIcon(body.icon)) return badRequest("Unbekanntes Symbol.");
+        if (body.costType && !isCostType(body.costType)) return badRequest("Ungültige Kostenart.");
+        const costType = body.costType || null;
+        const { rows } = await pool.query("INSERT INTO categories(id,name,parent_id,kind,icon,cost_type) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,parent_id AS \"parentId\",kind,icon,cost_type AS \"costType\",active", [id, name, body.parentId || null, kind, body.icon || null, kind === "EXPENSE" ? costType : null]);
         return NextResponse.json(rows[0], { status: 201 });
       }
       case "delete-category": {
@@ -115,10 +119,12 @@ export async function POST(request: Request) {
         const { rows } = await pool.query("INSERT INTO transfer_plans(id,name,source_budget_id,target_budget_id,amount_cents,start_month,end_month) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,source_budget_id AS \"sourceBudgetId\",target_budget_id AS \"targetBudgetId\",amount_cents::text AS \"amountCents\",start_month AS \"startMonth\",end_month AS \"endMonth\",active", [id, body.name.trim(), body.sourceBudgetId, body.targetBudgetId, amountCents, body.startMonth, body.endMonth || null]);
         return NextResponse.json(rows[0], { status: 201 });
       }
-      case "rename-category": {
+      case "update-category": {
         const name = String(body.name ?? "").trim();
         if (!name) return badRequest("Bitte einen Kategorienamen eingeben.");
-        const { rows } = await pool.query("UPDATE categories SET name=$2 WHERE id=$1 RETURNING id", [body.id, name]);
+        if (body.icon && !isCategoryIcon(body.icon)) return badRequest("Unbekanntes Symbol.");
+        if (body.costType && !isCostType(body.costType)) return badRequest("Ungültige Kostenart.");
+        const { rows } = await pool.query("UPDATE categories SET name=$2, icon=$3, cost_type=CASE WHEN kind='EXPENSE' THEN $4::text END WHERE id=$1 RETURNING id", [body.id, name, body.icon || null, body.costType || null]);
         return rows[0] ? NextResponse.json({ ok: true }) : badRequest("Die Kategorie wurde nicht gefunden.");
       }
       case "occurrence": {

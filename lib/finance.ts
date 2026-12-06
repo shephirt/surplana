@@ -1,5 +1,5 @@
 export type Budget = { id: string; name: string; kind: "PERSONAL" | "SHARED"; active: boolean; archived: boolean };
-export type Category = { id: string; name: string; parentId: string | null; kind: "INCOME" | "EXPENSE"; active: boolean };
+export type Category = { id: string; name: string; parentId: string | null; kind: "INCOME" | "EXPENSE"; icon?: string | null; costType?: "FIXED" | "VARIABLE" | null; active: boolean };
 export type Plan = { id: string; name: string; budgetId: string; categoryId: string | null; kind: "INCOME" | "EXPENSE"; amountCents: string; interval: string; sharePerson1Percent: number; sharePerson2Percent: number; startMonth: string; endMonth: string | null; note: string; active: boolean };
 export type Transfer = { id: string; name: string; sourceBudgetId: string; targetBudgetId: string; amountCents: string; startMonth: string; endMonth: string | null; active: boolean };
 export type Occurrence = { id: string; transferPlanId: string; month: string; actualCents: string; executed: boolean };
@@ -65,7 +65,7 @@ export function monthRows(plans: Plan[], budgets: Budget[], months: string[], mo
   });
 }
 
-export type CategorySlice = { id: string; name: string; cents: number; children: { id: string; name: string; cents: number }[] };
+export type CategorySlice = { id: string; name: string; icon?: string | null; cents: number; children: { id: string; name: string; icon?: string | null; cents: number }[] };
 
 /** Expense (or income) per top-level category for one month, children rolled up. */
 export function categoryTotals(plans: Plan[], categories: Category[], budgets: Budget[], month: string, kind: "INCOME" | "EXPENSE"): CategorySlice[] {
@@ -79,11 +79,11 @@ export function categoryTotals(plans: Plan[], categories: Category[], budgets: B
     const category = plan.categoryId ? byId.get(plan.categoryId) : undefined;
     const top = category ? (category.parentId ? byId.get(category.parentId) ?? category : category) : undefined;
     const key = top?.id ?? "none";
-    const slice = slices.get(key) ?? { id: key, name: top?.name ?? "Ohne Kategorie", cents: 0, children: [] };
+    const slice = slices.get(key) ?? { id: key, name: top?.name ?? "Ohne Kategorie", icon: top?.icon, cents: 0, children: [] };
     slice.cents += cents;
     if (category && top && category.id !== top.id) {
       const child = slice.children.find((c) => c.id === category.id);
-      if (child) child.cents += cents; else slice.children.push({ id: category.id, name: category.name, cents });
+      if (child) child.cents += cents; else slice.children.push({ id: category.id, name: category.name, icon: category.icon, cents });
     }
     slices.set(key, slice);
   }
@@ -122,4 +122,19 @@ export function sortCategories(categories: Category[]): Category[] {
   const ids = new Set(categories.map((c) => c.id));
   const roots = sortByKindAndName(categories.filter((c) => !c.parentId || !ids.has(c.parentId)));
   return roots.flatMap((root) => [root, ...categories.filter((c) => c.parentId === root.id).sort((a, b) => collator.compare(a.name, b.name))]);
+}
+
+/** Monthly expenses split by the cost type of their category. */
+export function costTypeTotals(plans: Plan[], categories: Category[], budgets: Budget[], month: string): { fixed: number; variable: number; unset: number } {
+  const active = new Set(budgets.filter((b) => b.active && !b.archived).map((b) => b.id));
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const result = { fixed: 0, variable: 0, unset: 0 };
+  for (const plan of plans) {
+    if (plan.kind !== "EXPENSE" || !active.has(plan.budgetId)) continue;
+    const cents = averageCents(plan, month);
+    const category = plan.categoryId ? byId.get(plan.categoryId) : undefined;
+    const type = category?.costType ?? (category?.parentId ? byId.get(category.parentId)?.costType : null);
+    if (type === "FIXED") result.fixed += cents; else if (type === "VARIABLE") result.variable += cents; else result.unset += cents;
+  }
+  return result;
 }

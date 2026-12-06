@@ -55,3 +55,16 @@ svg.lucide,.lucide{flex-shrink:0}
 .form-panel code{background:#f4f5f8;padding:1px 5px;border-radius:4px;font-size:11px}
 .panel-body{display:flex;flex-direction:column;gap:10px;padding:0 18px 4px}
 .panel-body .hint{margin-top:0}
+.icon-field{display:grid;gap:5px}
+.icon-field-label{color:#6e7483;font-size:9px;font-weight:600}
+.icon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(32px,1fr));gap:4px}
+.icon-choice{height:32px;border:1px solid #e8eaf0;background:#fff;border-radius:7px;color:#6e7483;cursor:pointer;display:inline-grid;place-items:center;font-size:13px}
+.icon-choice:hover{background:#f7f6ff}
+.icon-choice.selected{border-color:#705ce8;background:#f1efff;color:#5b49d0}
+.cat-icon{display:inline-flex;align-items:center;gap:6px}
+.cat-icon svg{color:#8a7ae2}
+.category-row .cat-icon{margin-right:2px}
+.person-heading{display:flex;align-items:center;gap:8px}
+.transfer-sign-in{color:#1f6f54}.transfer-sign-out{color:#c9564a}
+.pill.cost-fixed{background:#eaf1ff;color:#3f6ec4}.pill.cost-variable{background:#fff3e3;color:#b87420}
+.cost-bar-fixed{background:#5789d8}.cost-bar-variable{background:#e29a50}.cost-bar-unset{background:#c9ccd6}
