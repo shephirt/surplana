@@ -91,3 +91,8 @@ test("isDirectTransfer only for person-to-person", () => {
   assert.equal(isDirectTransfer({ sourceBudgetId: "p1", targetBudgetId: "p2" }, b), true);
   assert.equal(isDirectTransfer({ sourceBudgetId: "p1", targetBudgetId: "s" }, b), false);
 });
+
+test("cashCents works for transfers with an interval", () => {
+  const t = { amountCents: "5000", interval: "QUARTERLY", startMonth: "2026-01", endMonth: null, active: true };
+  assert.deepEqual(["2026-01", "2026-02", "2026-04"].map((m) => cashCents(t, m)), [5000, 0, 5000]);
+});

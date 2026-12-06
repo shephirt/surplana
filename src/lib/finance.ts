@@ -1,7 +1,7 @@
 export type Budget = { id: string; name: string; kind: "PERSONAL" | "SHARED"; active: boolean; archived: boolean };
 export type Category = { id: string; name: string; parentId: string | null; kind: "INCOME" | "EXPENSE"; icon?: string | null; costType?: "FIXED" | "VARIABLE" | null; active: boolean };
 export type Plan = { id: string; name: string; budgetId: string; categoryId: string | null; kind: "INCOME" | "EXPENSE"; amountCents: string; interval: string; sharePerson1Percent: number; sharePerson2Percent: number; startMonth: string; endMonth: string | null; note: string; active: boolean };
-export type Transfer = { id: string; name: string; sourceBudgetId: string; targetBudgetId: string; amountCents: string; startMonth: string; endMonth: string | null; active: boolean };
+export type Transfer = { id: string; name: string; sourceBudgetId: string; targetBudgetId: string; amountCents: string; interval: string; startMonth: string; endMonth: string | null; active: boolean };
 export type Occurrence = { id: string; transferPlanId: string; month: string; actualCents: string; executed: boolean };
 export type Data = { budgets: Budget[]; categories: Category[]; plans: Plan[]; transfers: Transfer[]; occurrences: Occurrence[] };
 

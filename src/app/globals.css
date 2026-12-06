@@ -68,3 +68,4 @@ svg.lucide,.lucide{flex-shrink:0}
 .transfer-sign-in{color:#1f6f54}.transfer-sign-out{color:#c9564a}
 .pill.cost-fixed{background:#eaf1ff;color:#3f6ec4}.pill.cost-variable{background:#fff3e3;color:#b87420}
 .cost-bar-fixed{background:#5789d8}.cost-bar-variable{background:#e29a50}.cost-bar-unset{background:#c9ccd6}
+.scroll-list{max-height:420px;overflow-y:auto}.scroll-list thead th{position:sticky;top:0;background:#fff;z-index:1}

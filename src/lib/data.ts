@@ -5,7 +5,7 @@ export async function loadAll(pool: Pool) {
     pool.query("SELECT id,name,kind,active,archived FROM budgets ORDER BY kind, CASE WHEN kind='PERSONAL' THEN id END, name"),
     pool.query("SELECT id,name,parent_id AS \"parentId\",kind,icon,cost_type AS \"costType\",active FROM categories ORDER BY name"),
     pool.query("SELECT id,name,budget_id AS \"budgetId\",category_id AS \"categoryId\",kind,amount_cents::text AS \"amountCents\",interval,share_person1_percent AS \"sharePerson1Percent\",share_person2_percent AS \"sharePerson2Percent\",start_month AS \"startMonth\",end_month AS \"endMonth\",note,active FROM plan_items ORDER BY name"),
-    pool.query("SELECT id,name,source_budget_id AS \"sourceBudgetId\",target_budget_id AS \"targetBudgetId\",amount_cents::text AS \"amountCents\",start_month AS \"startMonth\",end_month AS \"endMonth\",active FROM transfer_plans ORDER BY name"),
+    pool.query("SELECT id,name,source_budget_id AS \"sourceBudgetId\",target_budget_id AS \"targetBudgetId\",amount_cents::text AS \"amountCents\",interval,start_month AS \"startMonth\",end_month AS \"endMonth\",active FROM transfer_plans ORDER BY name"),
     pool.query("SELECT id,transfer_plan_id AS \"transferPlanId\",month,actual_cents::text AS \"actualCents\",executed FROM transfer_occurrences"),
   ]);
   return { budgets: budgets.rows, categories: categories.rows, plans: plans.rows, transfers: transfers.rows, occurrences: occurrences.rows };

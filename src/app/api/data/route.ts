@@ -109,14 +109,15 @@ export async function POST(request: Request) {
       case "transfer":
       case "update-transfer": {
         const amountCents = parseCents(body.amount);
-        if (!body.name?.trim() || !body.sourceBudgetId || !body.targetBudgetId || body.sourceBudgetId === body.targetBudgetId || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !MONTH.test(body.startMonth) || (body.endMonth && !MONTH.test(body.endMonth))) return badRequest("Bitte gültige Umbuchungswerte angeben.");
+        if (!body.name?.trim() || !body.sourceBudgetId || !body.targetBudgetId || body.sourceBudgetId === body.targetBudgetId || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !INTERVALS.includes(body.interval ?? "MONTHLY") || !MONTH.test(body.startMonth) || (body.endMonth && !MONTH.test(body.endMonth))) return badRequest("Bitte gültige Umbuchungswerte angeben.");
+        const interval = body.interval ?? "MONTHLY";
         const budgetCheck = await pool.query("SELECT id FROM budgets WHERE id = ANY($1::text[])", [[body.sourceBudgetId, body.targetBudgetId]]);
         if (budgetCheck.rows.length !== 2) return badRequest("Quell- oder Zielkonto nicht gefunden.");
         if (body.action === "update-transfer") {
-          const { rows } = await pool.query("UPDATE transfer_plans SET name=$2,source_budget_id=$3,target_budget_id=$4,amount_cents=$5,start_month=$6,end_month=$7 WHERE id=$1 RETURNING id", [body.id, body.name.trim(), body.sourceBudgetId, body.targetBudgetId, amountCents, body.startMonth, body.endMonth || null]);
+          const { rows } = await pool.query("UPDATE transfer_plans SET name=$2,source_budget_id=$3,target_budget_id=$4,amount_cents=$5,start_month=$6,end_month=$7,interval=$8 WHERE id=$1 RETURNING id", [body.id, body.name.trim(), body.sourceBudgetId, body.targetBudgetId, amountCents, body.startMonth, body.endMonth || null, interval]);
           return rows[0] ? NextResponse.json({ ok: true }) : badRequest("Umbuchungsplan nicht gefunden.");
         }
-        const { rows } = await pool.query("INSERT INTO transfer_plans(id,name,source_budget_id,target_budget_id,amount_cents,start_month,end_month) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,source_budget_id AS \"sourceBudgetId\",target_budget_id AS \"targetBudgetId\",amount_cents::text AS \"amountCents\",start_month AS \"startMonth\",end_month AS \"endMonth\",active", [id, body.name.trim(), body.sourceBudgetId, body.targetBudgetId, amountCents, body.startMonth, body.endMonth || null]);
+        const { rows } = await pool.query("INSERT INTO transfer_plans(id,name,source_budget_id,target_budget_id,amount_cents,start_month,end_month,interval) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,name,source_budget_id AS \"sourceBudgetId\",target_budget_id AS \"targetBudgetId\",amount_cents::text AS \"amountCents\",interval,start_month AS \"startMonth\",end_month AS \"endMonth\",active", [id, body.name.trim(), body.sourceBudgetId, body.targetBudgetId, amountCents, body.startMonth, body.endMonth || null, interval]);
         return NextResponse.json(rows[0], { status: 201 });
       }
       case "update-category": {
