@@ -109,6 +109,22 @@ export function shiftMonth(month: string, delta: number): string {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 }
 
+/** A transfer between two personal budgets is a real, immediate transfer (no planned/actual distinction). */
+export function isDirectTransfer(transfer: Pick<Transfer, "sourceBudgetId" | "targetBudgetId">, budgets: Pick<Budget, "id" | "kind">[]): boolean {
+  const kind = (id: string) => budgets.find((b) => b.id === id)?.kind;
+  return kind(transfer.sourceBudgetId) === "PERSONAL" && kind(transfer.targetBudgetId) === "PERSONAL";
+}
+
+/** Hour (0-23) in the given time zone; locale-independent (de-DE would yield "18 Uhr"). */
+export function hourIn(timeZone: string, date: Date = new Date()): number {
+  const part = new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone }).formatToParts(date).find((p) => p.type === "hour");
+  return Number(part?.value ?? 12);
+}
+
+export function greetingFor(hour: number): string {
+  return hour < 5 ? "Gute Nacht" : hour < 11 ? "Guten Morgen" : hour < 18 ? "Guten Tag" : "Guten Abend";
+}
+
 const collator = new Intl.Collator("de", { sensitivity: "base", numeric: true });
 const kindRank = (kind: string) => (kind === "INCOME" ? 0 : 1);
 

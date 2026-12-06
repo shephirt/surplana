@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { averageCents, cashCents, categoryTotals, costTypeTotals, monthlyCents, shiftMonth, sharedSplit, sortByKindAndName, sortCategories, yearRows, type Budget, type Category, type Plan } from "../lib/finance.ts";
+import { averageCents, cashCents, categoryTotals, costTypeTotals, greetingFor, hourIn, isDirectTransfer, monthlyCents, shiftMonth, sharedSplit, sortByKindAndName, sortCategories, yearRows, type Budget, type Category, type Plan } from "../lib/finance.ts";
 
 const plan = (over: Partial<Plan>): Plan => ({ id: "p", name: "x", budgetId: "b1", categoryId: null, kind: "EXPENSE", amountCents: "12000", interval: "MONTHLY", sharePerson1Percent: 50, sharePerson2Percent: 50, startMonth: "2026-01", endMonth: null, note: "", active: true, ...over });
 const budgets: Budget[] = [{ id: "b1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "s1", name: "S", kind: "SHARED", active: true, archived: false }, { id: "old", name: "Old", kind: "SHARED", active: false, archived: true }];
@@ -78,4 +78,16 @@ test("costTypeTotals splits by category cost type, inheriting from the parent", 
   const categories = [cat("a", null, "FIXED"), cat("b", null, "VARIABLE"), cat("a1", "a", null), cat("n", null, null)];
   const r = costTypeTotals([plan({ categoryId: "a", amountCents: "100" }), plan({ categoryId: "a1", amountCents: "50" }), plan({ categoryId: "b", amountCents: "30" }), plan({ categoryId: "n", amountCents: "7" }), plan({ categoryId: "a", kind: "INCOME", amountCents: "999" })], categories, budgets, "2026-03");
   assert.deepEqual(r, { fixed: 150, variable: 30, unset: 7 });
+});
+
+test("hourIn/greetingFor are locale independent and cover the day", () => {
+  const at = (h: number) => hourIn("Europe/Berlin", new Date(Date.UTC(2026, 11, 6, h - 1, 30)));
+  assert.deepEqual([0, 4, 8, 12, 17, 19, 23].map(at), [0, 4, 8, 12, 17, 19, 23]);
+  assert.deepEqual([2, 8, 14, 20].map(greetingFor), ["Gute Nacht", "Guten Morgen", "Guten Tag", "Guten Abend"]);
+});
+
+test("isDirectTransfer only for person-to-person", () => {
+  const b: Budget[] = [{ id: "p1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "p2", name: "B", kind: "PERSONAL", active: true, archived: false }, { id: "s", name: "S", kind: "SHARED", active: true, archived: false }];
+  assert.equal(isDirectTransfer({ sourceBudgetId: "p1", targetBudgetId: "p2" }, b), true);
+  assert.equal(isDirectTransfer({ sourceBudgetId: "p1", targetBudgetId: "s" }, b), false);
 });

@@ -12,6 +12,9 @@
 - [x] Money Transfers
   - [x] Allow adding money transfers not only from "Gemeinschaftskonto" but also from individual people
   - [x] Include those money transfers in the budget view of the people
+  - [x] Money Transfers between persons should be directly true transfers. No "Soll" and "Ist"
 - [x] Allow giving the persons a name. The name should be reflected in the entire app
 - [x] UI
   - [x] Allow using icons in the category from lucide
+  - [x] Greeting seems to be fixed to "Guten Abend". You wanted to make it Flexible
+  
