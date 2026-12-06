@@ -52,7 +52,7 @@ Wenn die Installation eine eigene Compose-Datei verwendet (z. B. mit zusätzlich
 
 ## Datenbank-Migrationen und Health-Check
 
-Schemaänderungen liegen versioniert in `lib/migrations.ts` und werden beim Start einmalig angewendet (Tabelle `schema_migrations`, abgesichert durch ein Advisory-Lock). Neue Migrationen werden nur am Ende der Liste ergänzt. Bestehende Datenbanken werden mit der Baseline-Migration übernommen.
+Schemaänderungen liegen versioniert in `src/lib/migrations.ts` und werden beim Start einmalig angewendet (Tabelle `schema_migrations`, abgesichert durch ein Advisory-Lock). Neue Migrationen werden nur am Ende der Liste ergänzt. Bestehende Datenbanken werden mit der Baseline-Migration übernommen.
 
 `GET /api/health` prüft die Datenbankverbindung (200 oder 503). Das Image enthält einen Docker-`HEALTHCHECK`, sodass `docker ps` den Zustand `healthy`/`unhealthy` anzeigt.
 
@@ -90,7 +90,7 @@ Der Workflow unter `.github/workflows/build-image.yml` baut das Image bei Pull R
 ghcr.io/shephirt/financeview
 ```
 
-Auf dem Standard-Branch erhält das Image den Tag `latest`; Branches, Versions-Tags und Commit-SHAs bekommen eigene Tags. Das Image wird für `linux/amd64` und `linux/arm64` gebaut.
+Auf dem Standard-Branch erhält das Image den Tag `latest`; Branches, Versions-Tags und Commit-SHAs bekommen eigene Tags. Das Image wird für `linux/amd64` gebaut.
 
 Das Produktions-Compose zieht das veröffentlichte Image bei jedem Start. Bei einem privaten GHCR-Paket muss der Host vorher angemeldet sein:
 
