@@ -20,7 +20,7 @@ svg.lucide,.lucide{flex-shrink:0}
 .category-row .edit-button{margin-left:6px}
 .dialog-backdrop{position:fixed;inset:0;background:#1d213066;z-index:50;display:grid;place-items:center;padding:16px;overflow:auto}
 .dialog{background:#fff;border-radius:14px;padding:20px;width:100%;max-width:440px;max-height:92vh;overflow:auto;box-shadow:0 20px 60px #0004}
-.dialog form{display:flex;flex-direction:column;gap:12px}
+.dialog.form-panel{padding:6px 8px 12px}.dialog.form-panel .panel-heading{padding:14px 16px 12px}.dialog form{display:grid;gap:12px;padding:0 16px}.dialog .form-two{display:grid;grid-template-columns:1fr 1fr;gap:11px}
 .year-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .segmented{display:inline-flex;background:#f1f2f6;border-radius:8px;padding:3px}
 .segmented button{border:0;background:none;padding:7px 12px;border-radius:6px;font:600 11px 'DM Sans',sans-serif;color:#767c8c;cursor:pointer}
