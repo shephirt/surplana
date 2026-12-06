@@ -108,3 +108,18 @@ export function shiftMonth(month: string, delta: number): string {
   const index = monthIndex(month) + delta;
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 }
+
+const collator = new Intl.Collator("de", { sensitivity: "base", numeric: true });
+const kindRank = (kind: string) => (kind === "INCOME" ? 0 : 1);
+
+/** Income before expense, then alphabetical by name. */
+export function sortByKindAndName<T extends { kind: string; name: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => kindRank(a.kind) - kindRank(b.kind) || collator.compare(a.name, b.name));
+}
+
+/** Tree order: income before expense, top-level alphabetical, each followed by its alphabetical children. */
+export function sortCategories(categories: Category[]): Category[] {
+  const ids = new Set(categories.map((c) => c.id));
+  const roots = sortByKindAndName(categories.filter((c) => !c.parentId || !ids.has(c.parentId)));
+  return roots.flatMap((root) => [root, ...categories.filter((c) => c.parentId === root.id).sort((a, b) => collator.compare(a.name, b.name))]);
+}

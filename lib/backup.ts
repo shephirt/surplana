@@ -1,6 +1,8 @@
 import type { Pool } from "pg";
 
-export const BACKUP_FORMAT = "financeview-backup";
+export const BACKUP_FORMAT = "surplana-backup";
+// Backups created before the rename keep working.
+const LEGACY_BACKUP_FORMATS = ["financeview-backup"];
 export const BACKUP_VERSION = 1;
 
 type Row = Record<string, unknown>;
@@ -17,7 +19,7 @@ const cents = (value: unknown) => typeof value === "string" ? /^\d{1,15}$/.test(
 /** Returns an error message, or null if the payload is valid. */
 export function validateBackup(input: unknown): string | null {
   if (!isRow(input)) return "Ungültige Sicherungsdatei.";
-  if (input.format !== BACKUP_FORMAT) return "Das ist keine FinanceView-Sicherung.";
+  if (input.format !== BACKUP_FORMAT && !LEGACY_BACKUP_FORMATS.includes(input.format as string)) return "Das ist keine Surplana-Sicherung.";
   if (input.version !== BACKUP_VERSION) return `Nicht unterstützte Version: ${String(input.version)}.`;
   const data = input.data;
   if (!isRow(data)) return "Die Sicherung enthält keine Daten.";

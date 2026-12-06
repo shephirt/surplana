@@ -27,7 +27,7 @@ export async function GET() {
     return new NextResponse(`\uFEFF${lines.join("\r\n")}`, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="financeview-planung.csv"',
+        "Content-Disposition": 'attachment; filename="surplana-planung.csv"',
         "Cache-Control": "no-store",
       },
     });

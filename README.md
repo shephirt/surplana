@@ -1,4 +1,4 @@
-# FinanceView
+# Surplana
 
 Self-hosted Finanzplanung für zwei persönliche Budgets und beliebig viele Gemeinschaftskonten. Die App hat bewusst keine Benutzerverwaltung oder Anmeldung.
 

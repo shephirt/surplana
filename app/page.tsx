@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import YearView from "./components/YearView";
 import Reports from "./components/Reports";
 import DataPage from "./components/DataPage";
-import { eur, monthlyCents, type Budget, type Category, type Data, type Plan, type Transfer } from "@/lib/finance";
+import { eur, monthlyCents, sortByKindAndName, sortCategories, type Budget, type Category, type Data, type Plan, type Transfer } from "@/lib/finance";
 import { AlertTriangle, CalendarRange, ChartColumn, Database, Save, ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Archive, ChevronLeft, ChevronRight, CircleCheck, Download, Ellipsis, Landmark, LayoutDashboard, Pencil, Plus, RefreshCw, Tags, Trash2, TrendingUp, User, Users, Wallet, X, type LucideIcon } from "lucide-react";
 
 const currentMonth = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit" }).format(new Date());
@@ -96,7 +96,7 @@ export default function Home() {
   const categoryName = (id: string | null) => data.categories.find((c) => c.id === id)?.name ?? "Ohne Kategorie";
   const planApplies = (plan: Plan) => plan.active && activeBudgetIds.has(plan.budgetId) && (plan.interval === "ONCE" ? plan.startMonth === month : plan.startMonth <= month && (!plan.endMonth || plan.endMonth >= month));
   const transferApplies = (item: Transfer) => item.active && item.startMonth <= month && (!item.endMonth || item.endMonth >= month);
-  const plans = data.plans.filter(planApplies);
+  const plans = sortByKindAndName(data.plans.filter(planApplies));
   const sharedPlans = plans.filter((plan) => shared.some((budget) => budget.id === plan.budgetId));
   const transfers = data.transfers.filter(transferApplies);
 
@@ -148,7 +148,7 @@ export default function Home() {
   return (
     <main className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Wallet size={16} /></div><div><strong>financeview</strong><span>Haushaltsplanung</span></div></div>
+        <div className="brand"><div className="brand-mark"><Wallet size={16} /></div><div><strong>Surplana</strong><span>Haushaltsplanung</span></div></div>
         <div className="nav-caption">MENÜ</div>
         <nav>{nav.map((item) => { const Icon = navIcon(item); return <button key={item} className={`nav-item ${tab === item ? "selected" : ""}`} onClick={() => setTab(item)}><span className="nav-icon"><Icon size={17} /></span>{item}</button>; })}</nav>
         <div className="sidebar-bottom"><span className={`status-dot ${online ? "" : "offline"}`} /> {online ? "Datenbank verbunden" : "Keine Verbindung"}</div>
@@ -201,7 +201,7 @@ export default function Home() {
             <div className="panel-heading"><div><h2>{editing.type === "plan" ? "Position bearbeiten" : "Umbuchung bearbeiten"}</h2><p>{editing.type === "plan" ? editing.plan.name : editing.transfer.name}</p></div><button className="icon-button" aria-label="Schließen" onClick={() => setEditing(null)}><X size={15} /></button></div>
             {editing.type === "plan" ? <PlanForm key={editing.plan.id} initial={editing.plan} budgets={data.budgets.filter((b) => b.id === editing.plan.budgetId)} categories={data.categories} month={month} save={save} busy={busy} onSaved={() => setEditing(null)} /> : <TransferForm key={editing.transfer.id} initial={editing.transfer} budgets={activeBudgets} month={month} save={save} busy={busy} onSaved={() => setEditing(null)} />}
           </div></div>}
-          <footer className="footer"><span>FinanceView · Private Finanzplanung</span><span>Alle Beträge in Euro · Europe/Berlin</span></footer>
+          <footer className="footer"><span>Surplana · Private Finanzplanung</span><span>Alle Beträge in Euro · Europe/Berlin</span></footer>
         </div>
       </section>
     </main>
@@ -256,7 +256,7 @@ function PlanForm({ budgets, categories, month, save, busy, initial, onSaved }: 
   return <form onSubmit={submit}>
     <label>Bezeichnung<input name="name" placeholder="z. B. Miete" defaultValue={initial?.name} required /></label>
     <label>Budget<select name="budgetId" required>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-    <div className="form-two"><label>Kategorie<select name="categoryId" value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setSplitError(""); }} required><option value="" disabled>Bitte auswählen</option>{categories.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name}{c.parentId ? " · Unterkategorie" : ""}</option>)}</select></label><label>Art<input value={kind === "INCOME" ? "Einnahme" : kind === "EXPENSE" ? "Ausgabe" : "Wird durch Kategorie bestimmt"} readOnly /></label></div>
+    <div className="form-two"><label>Kategorie<select name="categoryId" value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setSplitError(""); }} required><option value="" disabled>Bitte auswählen</option>{sortCategories(categories.filter((c) => c.active)).map((c) => <option key={c.id} value={c.id}>{c.parentId ? "— " : ""}{c.name}</option>)}</select></label><label>Art<input value={kind === "INCOME" ? "Einnahme" : kind === "EXPENSE" ? "Ausgabe" : "Wird durch Kategorie bestimmt"} readOnly /></label></div>
     {hasSharedBudget && kind === "EXPENSE" && <>
       <div className="form-two"><label>Anteil Person 1 (%)<input name="sharePerson1Percent" type="number" min="0" max="100" step="1" defaultValue={initial?.sharePerson1Percent ?? 50} required /></label><label>Anteil Person 2 (%)<input name="sharePerson2Percent" type="number" min="0" max="100" step="1" defaultValue={initial?.sharePerson2Percent ?? 50} required /></label></div>
       <small style={{ marginTop: -7, color: "#858b9a", fontSize: 10 }}>Standard ist 50:50. Beide Anteile müssen zusammen 100 % ergeben.</small>
@@ -284,14 +284,14 @@ function CategoryPage({ categories, save, busy, onDelete, onRename }: { categori
   const inheritedKind = parent?.kind;
   return <div className="management-layout">
     <section className="management-main"><section className="panel"><div className="panel-heading"><div><h2>Kategorien & Unterkategorien</h2><p>Die Kategorie legt fest, ob eine Position eine Einnahme oder Ausgabe ist.</p></div></div><div className="category-list">
-      {categories.map((category) => <div key={category.id} className={`category-row ${category.parentId ? "child-category" : ""}`}><span className="category-dot" /><strong>{category.name}</strong>{category.parentId && <span className="category-parent">Unterkategorie</span>}<span className="pill">{category.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</span><button className="edit-button" title="Kategorie umbenennen" aria-label={`Kategorie ${category.name} umbenennen`} onClick={() => { const name = window.prompt("Neuer Name der Kategorie", category.name); if (name && name.trim() && name.trim() !== category.name) onRename(category.id, name.trim()); }}><Pencil size={14} /></button><button className="delete-button" title="Kategorie löschen; Planpositionen bleiben erhalten" aria-label={`Kategorie ${category.name} löschen`} onClick={() => { if (window.confirm(`Kategorie „${category.name}“ löschen? Vorhandene Planpositionen bleiben erhalten und werden ohne Kategorie geführt.`)) onDelete(category.id); }}><Trash2 size={14} /></button></div>)}
+      {sortCategories(categories).map((category) => <div key={category.id} className={`category-row ${category.parentId ? "child-category" : ""}`}><span className="category-dot" /><strong>{category.name}</strong>{category.parentId && <span className="category-parent">Unterkategorie</span>}<span className="pill">{category.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</span><button className="edit-button" title="Kategorie umbenennen" aria-label={`Kategorie ${category.name} umbenennen`} onClick={() => { const name = window.prompt("Neuer Name der Kategorie", category.name); if (name && name.trim() && name.trim() !== category.name) onRename(category.id, name.trim()); }}><Pencil size={14} /></button><button className="delete-button" title="Kategorie löschen; Planpositionen bleiben erhalten" aria-label={`Kategorie ${category.name} löschen`} onClick={() => { if (window.confirm(`Kategorie „${category.name}“ löschen? Vorhandene Planpositionen bleiben erhalten und werden ohne Kategorie geführt.`)) onDelete(category.id); }}><Trash2 size={14} /></button></div>)}
       {categories.length === 0 && <div className="empty">Noch keine Kategorien vorhanden.</div>}
     </div></section></section>
-    <aside className="management-side"><section className="panel form-panel"><div className="panel-heading"><div><h2>Kategorie hinzufügen</h2><p>Hauptkategorie oder Unterkategorie</p></div></div><form onReset={() => { setParentId(""); setKind("EXPENSE"); }} onSubmit={(event) => void save(event, "category", { kind: inheritedKind ?? kind })}>
+    <aside className="management-side"><section className="panel form-panel"><div className="panel-heading"><div><h2>Kategorie hinzufügen</h2><p>Hauptkategorie oder Unterkategorie</p></div></div><form onReset={() => { if (!parentId) setKind("EXPENSE"); }} onSubmit={(event) => void save(event, "category", { kind: inheritedKind ?? kind })}>
       <label>Name<input name="name" placeholder="z. B. Lebensmittel" required /></label>
       <label>Art<select name="kind" value={inheritedKind ?? kind} disabled={Boolean(inheritedKind)} onChange={(event) => setKind(event.target.value as "INCOME" | "EXPENSE")}><option value="EXPENSE">Ausgabe</option><option value="INCOME">Einnahme</option></select></label>
       <small style={{ marginTop: -7, color: "#858b9a", fontSize: 10 }}>{inheritedKind ? "Unterkategorien übernehmen die Art ihrer übergeordneten Kategorie." : "Unterkategorien übernehmen automatisch diese Art."}</small>
-      <label>Übergeordnete Kategorie<select name="parentId" value={parentId} onChange={(event) => setParentId(event.target.value)}><option value="">Keine (Hauptkategorie)</option>{categories.filter((c) => !c.parentId && c.active).map((c) => <option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
+      <label>Übergeordnete Kategorie<select name="parentId" value={parentId} onChange={(event) => setParentId(event.target.value)}><option value="">Keine (Hauptkategorie)</option>{sortByKindAndName(categories.filter((c) => !c.parentId && c.active)).map((c) => <option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
       <button className="primary-button" disabled={busy}><Plus size={14} /> Kategorie speichern</button>
     </form></section></aside>
   </div>;

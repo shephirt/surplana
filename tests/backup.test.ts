@@ -13,6 +13,7 @@ const valid = () => ({
 });
 
 test("accepts a valid backup", () => assert.equal(validateBackup(valid()), null));
+test("accepts backups from before the rename", () => assert.equal(validateBackup({ ...valid(), format: "financeview-backup" }), null));
 test("rejects foreign files and versions", () => {
   assert.ok(validateBackup({}));
   assert.ok(validateBackup({ ...valid(), format: "x" }));

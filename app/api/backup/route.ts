@@ -14,7 +14,7 @@ export async function GET() {
     return new NextResponse(JSON.stringify(body, null, 2), {
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="financeview-backup-${stamp}.json"`,
+        "Content-Disposition": `attachment; filename="surplana-backup-${stamp}.json"`,
         "Cache-Control": "no-store",
       },
     });
