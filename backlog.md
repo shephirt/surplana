@@ -3,4 +3,5 @@
   - [ ] Keep track of who paid how much for the house
     - [ ] Include a checkbox in the category maintenance which makes expenses from this category directly visible in the house expense tracker, e.g. loan
     - [ ] have separate lists for the costs of buying the house and renovations for the house
-  - [ ] Move expenses between the persons or the common accounts
+- [ ] Move expenses between the persons or the common accounts
+- [ ] How much savings do i have to make per month to have a proper reserve for payments with a bigger payment interval, e.g. yearly payments
