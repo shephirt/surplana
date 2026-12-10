@@ -157,6 +157,13 @@ export const migrations: Migration[] = [
       await client.query("UPDATE plan_items p SET cost_type = COALESCE(c.cost_type, parent.cost_type) FROM categories c LEFT JOIN categories parent ON parent.id = c.parent_id WHERE c.id = p.category_id AND p.kind = 'EXPENSE' AND COALESCE(c.cost_type, parent.cost_type) IS NOT NULL");
     },
   },
+  {
+    version: 9,
+    name: "auto share transfers",
+    up: async (client) => {
+      await client.query("ALTER TABLE transfer_plans ADD COLUMN IF NOT EXISTS auto_share BOOLEAN NOT NULL DEFAULT FALSE");
+    },
+  },
 ];
 
 const LOCK_ID = 727_001; // arbitrary app-wide advisory lock key

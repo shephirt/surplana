@@ -1,7 +1,7 @@
 export type Budget = { id: string; name: string; kind: "PERSONAL" | "SHARED"; active: boolean; archived: boolean };
 export type Category = { id: string; name: string; parentId: string | null; kind: "INCOME" | "EXPENSE"; icon?: string | null; houseType?: "PURCHASE" | "RENOVATION" | null; active: boolean };
 export type Plan = { id: string; name: string; budgetId: string; categoryId: string | null; kind: "INCOME" | "EXPENSE"; amountCents: string; interval: string; sharePerson1Percent: number; sharePerson2Percent: number; costType?: "FIXED" | "VARIABLE" | null; startMonth: string; endMonth: string | null; note: string; active: boolean };
-export type Transfer = { id: string; name: string; sourceBudgetId: string; targetBudgetId: string; amountCents: string; interval: string; startMonth: string; endMonth: string | null; active: boolean };
+export type Transfer = { id: string; name: string; sourceBudgetId: string; targetBudgetId: string; amountCents: string; interval: string; auto?: boolean; startMonth: string; endMonth: string | null; active: boolean };
 export type Occurrence = { id: string; transferPlanId: string; month: string; actualCents: string; executed: boolean };
 export type Settings = { defaultSharePerson1Percent: number };
 export type Data = { budgets: Budget[]; categories: Category[]; plans: Plan[]; transfers: Transfer[]; occurrences: Occurrence[]; settings: Settings };
@@ -110,12 +110,6 @@ export function shiftMonth(month: string, delta: number): string {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 }
 
-/** A transfer between two personal budgets is a real, immediate transfer (no planned/actual distinction). */
-export function isDirectTransfer(transfer: Pick<Transfer, "sourceBudgetId" | "targetBudgetId">, budgets: Pick<Budget, "id" | "kind">[]): boolean {
-  const kind = (id: string) => budgets.find((b) => b.id === id)?.kind;
-  return kind(transfer.sourceBudgetId) === "PERSONAL" && kind(transfer.targetBudgetId) === "PERSONAL";
-}
-
 /** Hour (0-23) in the given time zone; locale-independent (de-DE would yield "18 Uhr"). */
 export function hourIn(timeZone: string, date: Date = new Date()): number {
   const part = new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone }).formatToParts(date).find((p) => p.type === "hour");
@@ -214,4 +208,33 @@ export function houseRows(plans: Plan[], categories: Category[], budgets: Budget
 
 export function sumRows(rows: HouseRow[], key: "monthly" | "paid") {
   return rows.reduce((s, r) => ({ person1: s.person1 + r[key].person1, person2: s.person2 + r[key].person2, total: s.total + r[key].total }), { person1: 0, person2: 0, total: 0 });
+}
+
+export type ShareOp = { type: "create" | "update" | "replace" | "remove" | "keep"; accountId: string; amount: number; transferId?: string; startMonth?: string };
+
+/**
+ * Transfers needed so that a person pays their share of every shared account's expenses.
+ * Existing automatically generated transfers (person -> account, active in `month`) are updated, replaced
+ * (history is kept by ending the old one the month before) or removed; unchanged ones are left alone.
+ */
+export function planShareTransfers(plans: Plan[], budgets: Budget[], transfers: Transfer[], personId: string, month: string): { ops: ShareOp[]; total: number; pending: number } {
+  const personal = budgets.filter((b) => b.kind === "PERSONAL" && b.active && !b.archived);
+  const index = personal.findIndex((b) => b.id === personId);
+  if (index < 0 || index > 1) return { ops: [], total: 0, pending: 0 };
+  const ops: ShareOp[] = [];
+  for (const account of budgets.filter((b) => b.kind === "SHARED" && b.active && !b.archived)) {
+    let amount = 0;
+    for (const plan of plans) {
+      if (plan.kind !== "EXPENSE" || plan.budgetId !== account.id) continue;
+      const value = averageCents(plan, month);
+      const first = Math.round(value * plan.sharePerson1Percent / 100);
+      amount += index === 0 ? first : value - first;
+    }
+    const existing = transfers.find((t) => t.auto && t.active && t.sourceBudgetId === personId && t.targetBudgetId === account.id && inRange(t, month));
+    if (!existing) { if (amount > 0) ops.push({ type: "create", accountId: account.id, amount }); continue; }
+    if (amount === 0) ops.push({ type: "remove", accountId: account.id, amount, transferId: existing.id, startMonth: existing.startMonth });
+    else if (Number(existing.amountCents) === amount) ops.push({ type: "keep", accountId: account.id, amount, transferId: existing.id });
+    else ops.push({ type: existing.startMonth >= month ? "update" : "replace", accountId: account.id, amount, transferId: existing.id });
+  }
+  return { ops, total: ops.reduce((s, o) => s + o.amount, 0), pending: ops.filter((o) => o.type !== "keep").length };
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { houseRows, incomeRatio, reserveItems, sumRows, averageCents, cashCents, categoryTotals, costTypeTotals, greetingFor, hourIn, isDirectTransfer, monthlyCents, shiftMonth, sharedSplit, sortByKindAndName, sortCategories, yearRows, type Budget, type Category, type Plan } from "../lib/finance.ts";
+import { houseRows, incomeRatio, reserveItems, sumRows, averageCents, cashCents, categoryTotals, costTypeTotals, greetingFor, hourIn, planShareTransfers, monthlyCents, shiftMonth, sharedSplit, sortByKindAndName, sortCategories, yearRows, type Budget, type Category, type Plan, type Transfer } from "../lib/finance.ts";
 
 const plan = (over: Partial<Plan>): Plan => ({ id: "p", name: "x", budgetId: "b1", categoryId: null, kind: "EXPENSE", amountCents: "12000", interval: "MONTHLY", sharePerson1Percent: 50, sharePerson2Percent: 50, startMonth: "2026-01", endMonth: null, note: "", active: true, ...over });
 const budgets: Budget[] = [{ id: "b1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "s1", name: "S", kind: "SHARED", active: true, archived: false }, { id: "old", name: "Old", kind: "SHARED", active: false, archived: true }];
@@ -84,11 +84,6 @@ test("hourIn/greetingFor are locale independent and cover the day", () => {
   assert.deepEqual([2, 8, 14, 20].map(greetingFor), ["Gute Nacht", "Guten Morgen", "Guten Tag", "Guten Abend"]);
 });
 
-test("isDirectTransfer only for person-to-person", () => {
-  const b: Budget[] = [{ id: "p1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "p2", name: "B", kind: "PERSONAL", active: true, archived: false }, { id: "s", name: "S", kind: "SHARED", active: true, archived: false }];
-  assert.equal(isDirectTransfer({ sourceBudgetId: "p1", targetBudgetId: "p2" }, b), true);
-  assert.equal(isDirectTransfer({ sourceBudgetId: "p1", targetBudgetId: "s" }, b), false);
-});
 
 test("cashCents works for transfers with an interval", () => {
   const t = { amountCents: "5000", interval: "QUARTERLY", startMonth: "2026-01", endMonth: null, active: true };
@@ -118,4 +113,22 @@ test("houseRows splits per person and accumulates what is due so far", () => {
   const total = sumRows(rows, "paid");
   assert.deepEqual(total, { person1: 1800, person2: 1200 + 1000, total: 3000 + 1000 });
   assert.equal(houseRows([], cats, bs, "2026-03", "RENOVATION").length, 0);
+});
+
+test("planShareTransfers creates one transfer per shared account and is idempotent", () => {
+  const bs: Budget[] = [{ id: "p1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "p2", name: "B", kind: "PERSONAL", active: true, archived: false }, { id: "s1", name: "S1", kind: "SHARED", active: true, archived: false }, { id: "s2", name: "S2", kind: "SHARED", active: true, archived: false }, { id: "old", name: "Old", kind: "SHARED", active: false, archived: true }];
+  const plans = [plan({ budgetId: "s1", amountCents: "1001", sharePerson1Percent: 60, sharePerson2Percent: 40 }), plan({ budgetId: "s2", amountCents: "500" }), plan({ budgetId: "old", amountCents: "999" }), plan({ budgetId: "p1", amountCents: "700" }), plan({ budgetId: "s2", kind: "INCOME", amountCents: "5000" })];
+  const a = planShareTransfers(plans, bs, [], "p1", "2026-03");
+  assert.deepEqual(a.ops.map((o) => [o.type, o.accountId, o.amount]), [["create", "s1", 601], ["create", "s2", 250]]);
+  const b = planShareTransfers(plans, bs, [], "p2", "2026-03");
+  assert.deepEqual(b.ops.map((o) => o.amount), [400, 250]);
+  assert.equal(a.ops[0].amount + b.ops[0].amount, 1001);
+  const existing = (id: string, target: string, amount: string, startMonth: string): Transfer => ({ id, name: "t", sourceBudgetId: "p1", targetBudgetId: target, amountCents: amount, interval: "MONTHLY", auto: true, startMonth, endMonth: null, active: true });
+  const same = planShareTransfers(plans, bs, [existing("t1", "s1", "601", "2026-01"), existing("t2", "s2", "250", "2026-01")], "p1", "2026-03");
+  assert.equal(same.pending, 0);
+  const changed = planShareTransfers(plans, bs, [existing("t1", "s1", "100", "2026-01"), existing("t2", "s2", "100", "2026-03")], "p1", "2026-03");
+  assert.deepEqual(changed.ops.map((o) => o.type), ["replace", "update"]);
+  const gone = planShareTransfers([], bs, [existing("t1", "s1", "601", "2026-01")], "p1", "2026-03");
+  assert.deepEqual(gone.ops.map((o) => o.type), ["remove"]);
+  assert.equal(planShareTransfers(plans, bs, [], "s1", "2026-03").ops.length, 0);
 });

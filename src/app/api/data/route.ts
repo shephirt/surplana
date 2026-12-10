@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureDatabase, pool } from "@/lib/db";
 import { loadAll } from "@/lib/data";
+import { planShareTransfers, shiftMonth } from "@/lib/finance";
 import { isCategoryIcon, isCostType, isHouseType } from "@/lib/category-icons";
 
 export const dynamic = "force-dynamic";
@@ -147,13 +148,35 @@ export async function POST(request: Request) {
         const { rows } = await pool.query("UPDATE categories SET name=$2, icon=$3, house_type=CASE WHEN kind='EXPENSE' THEN $4::text END WHERE id=$1 RETURNING id", [body.id, name, body.icon || null, body.houseType || null]);
         return rows[0] ? NextResponse.json({ ok: true }) : badRequest("Die Kategorie wurde nicht gefunden.");
       }
-      case "occurrence": {
-        const actualCents = parseCents(body.actual);
-        if (!body.transferPlanId || !/^\d{4}-\d{2}$/.test(body.month) || !Number.isSafeInteger(actualCents) || actualCents < 0) return badRequest("Bitte Monat und tatsächlichen Betrag prüfen.");
-        const planCheck = await pool.query("SELECT 1 FROM transfer_plans WHERE id=$1", [body.transferPlanId]);
-        if (!planCheck.rows[0]) return badRequest("Umbuchungsplan nicht gefunden.");
-        const { rows } = await pool.query("INSERT INTO transfer_occurrences(id,transfer_plan_id,month,actual_cents,executed) VALUES($1,$2,$3,$4,TRUE) ON CONFLICT(transfer_plan_id,month) DO UPDATE SET actual_cents=EXCLUDED.actual_cents,executed=TRUE RETURNING id,transfer_plan_id AS \"transferPlanId\",month,actual_cents::text AS \"actualCents\",executed", [id, body.transferPlanId, body.month, actualCents]);
-        return NextResponse.json(rows[0]);
+      case "accept-share": {
+        if (!body.budgetId || !MONTH.test(body.month)) return badRequest("Ungültige Anfrage.");
+        const all = await loadAll(pool);
+        const person = all.budgets.find((b) => b.id === body.budgetId && b.kind === "PERSONAL");
+        if (!person) return badRequest("Persönliches Budget nicht gefunden.");
+        const { ops } = planShareTransfers(all.plans, all.budgets, all.transfers, person.id, body.month);
+        const client = await pool.connect();
+        let changed = 0;
+        try {
+          await client.query("BEGIN");
+          for (const op of ops) {
+            if (op.type === "keep") continue;
+            const account = all.budgets.find((b) => b.id === op.accountId);
+            const create = () => client.query("INSERT INTO transfer_plans(id,name,source_budget_id,target_budget_id,amount_cents,interval,start_month,auto_share) VALUES($1,$2,$3,$4,$5,'MONTHLY',$6,TRUE)", [crypto.randomUUID(), `Anteil ${account?.name ?? "Gemeinschaftskonto"}`, person.id, op.accountId, op.amount, body.month]);
+            if (op.type === "create") await create();
+            else if (op.type === "update") await client.query("UPDATE transfer_plans SET amount_cents=$2 WHERE id=$1", [op.transferId, op.amount]);
+            else if (op.type === "replace") { await client.query("UPDATE transfer_plans SET end_month=$2 WHERE id=$1", [op.transferId, shiftMonth(body.month, -1)]); await create(); }
+            else if (op.startMonth && op.startMonth >= body.month) await client.query("DELETE FROM transfer_plans WHERE id=$1", [op.transferId]);
+            else await client.query("UPDATE transfer_plans SET end_month=$2 WHERE id=$1", [op.transferId, shiftMonth(body.month, -1)]);
+            changed++;
+          }
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+        return NextResponse.json({ ok: true, changed });
       }
       case "delete-plan": {
         const { rows } = await pool.query("DELETE FROM plan_items WHERE id=$1 RETURNING id", [body.id]);
