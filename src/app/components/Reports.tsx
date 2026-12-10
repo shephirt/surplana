@@ -20,7 +20,7 @@ export default function Reports({ plans, categories, budgets, month, monthTitle 
   const income = useMemo(() => categoryTotals(plans, categories, budgets, month, "INCOME"), [plans, categories, budgets, month]);
   const trend = useMemo(() => monthRows(plans, budgets, Array.from({ length: 12 }, (_, i) => shiftMonth(month, i - 11)), "average"), [plans, budgets, month]);
   const split = useMemo(() => sharedSplit(plans, budgets, month), [plans, budgets, month]);
-  const costs = useMemo(() => costTypeTotals(plans, categories, budgets, month), [plans, categories, budgets, month]);
+  const costs = useMemo(() => costTypeTotals(plans, budgets, month), [plans, budgets, month]);
   const costTotal = costs.fixed + costs.variable + costs.unset;
   const personal = budgets.filter((b) => b.kind === "PERSONAL" && b.active && !b.archived);
   const max = Math.max(1, ...trend.flatMap((row) => [row.income, row.expense]));

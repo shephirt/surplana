@@ -135,13 +135,21 @@ export const migrations: Migration[] = [
     },
   },
   {
+    // Applied by an earlier release that briefly stored the house flag on positions; the column is unused now.
     version: 7,
-    name: "house type on plan items",
+    name: "house type on plan items (unused)",
     up: async (client) => {
       await client.query("ALTER TABLE plan_items ADD COLUMN IF NOT EXISTS house_type TEXT");
-      await client.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'plan_items_house_type_check') THEN ALTER TABLE plan_items ADD CONSTRAINT plan_items_house_type_check CHECK (house_type IN ('PURCHASE', 'RENOVATION')); END IF; END $$;");
-      // Carry over the former category-level flag (own or parent's) to existing expense positions.
-      await client.query("UPDATE plan_items p SET house_type = COALESCE(c.house_type, parent.house_type) FROM categories c LEFT JOIN categories parent ON parent.id = c.parent_id WHERE c.id = p.category_id AND p.kind = 'EXPENSE' AND COALESCE(c.house_type, parent.house_type) IS NOT NULL");
+    },
+  },
+  {
+    version: 8,
+    name: "cost type on plan items",
+    up: async (client) => {
+      await client.query("ALTER TABLE plan_items ADD COLUMN IF NOT EXISTS cost_type TEXT");
+      await client.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'plan_items_cost_type_check') THEN ALTER TABLE plan_items ADD CONSTRAINT plan_items_cost_type_check CHECK (cost_type IN ('FIXED', 'VARIABLE')); END IF; END $$;");
+      // Carry over the former category-level setting (own or parent's) to existing expense positions.
+      await client.query("UPDATE plan_items p SET cost_type = COALESCE(c.cost_type, parent.cost_type) FROM categories c LEFT JOIN categories parent ON parent.id = c.parent_id WHERE c.id = p.category_id AND p.kind = 'EXPENSE' AND COALESCE(c.cost_type, parent.cost_type) IS NOT NULL");
     },
   },
 ];
