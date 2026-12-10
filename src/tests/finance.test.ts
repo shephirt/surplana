@@ -112,12 +112,10 @@ test("reserveItems lists periodic expenses with monthly reserve and next due", (
   assert.equal(r.items.find((i) => i.plan.interval === "YEARLY")?.saved, 30000);
 });
 
-test("houseRows splits per person and accumulates what is due so far", () => {
-  const cats: Category[] = [{ id: "h", name: "Kredit", kind: "EXPENSE", parentId: null, houseType: "PURCHASE", active: true }, { id: "h2", name: "Zins", kind: "EXPENSE", parentId: "h", active: true }];
+test("houseRows uses the position-level flag and splits per person", () => {
   const bs: Budget[] = [{ id: "p1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "p2", name: "B", kind: "PERSONAL", active: true, archived: false }, { id: "s", name: "S", kind: "SHARED", active: true, archived: false }];
-  const rows = houseRows([plan({ budgetId: "s", categoryId: "h", amountCents: "1000", sharePerson1Percent: 60, sharePerson2Percent: 40, startMonth: "2026-01" }), plan({ budgetId: "p2", categoryId: "h2", amountCents: "500", startMonth: "2026-02" }), plan({ categoryId: "h", kind: "INCOME" })], cats, bs, "2026-03", "PURCHASE");
+  const rows = houseRows([plan({ budgetId: "s", houseType: "PURCHASE", amountCents: "1000", sharePerson1Percent: 60, sharePerson2Percent: 40, startMonth: "2026-01" }), plan({ budgetId: "p2", houseType: "PURCHASE", amountCents: "500", startMonth: "2026-02" }), plan({ houseType: "RENOVATION", amountCents: "70" }), plan({ kind: "INCOME", houseType: "PURCHASE" }), plan({ amountCents: "9" })], bs, "2026-03", "PURCHASE");
   assert.equal(rows.length, 2);
-  const total = sumRows(rows, "paid");
-  assert.deepEqual(total, { person1: 1800, person2: 1200 + 1000, total: 3000 + 1000 });
-  assert.equal(houseRows([], cats, bs, "2026-03", "RENOVATION").length, 0);
+  assert.deepEqual(sumRows(rows, "paid"), { person1: 1800, person2: 1200 + 1000, total: 3000 + 1000 });
+  assert.equal(houseRows([], bs, "2026-03", "RENOVATION").length, 0);
 });

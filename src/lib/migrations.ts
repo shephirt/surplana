@@ -134,6 +134,16 @@ export const migrations: Migration[] = [
       await client.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'categories_house_type_check') THEN ALTER TABLE categories ADD CONSTRAINT categories_house_type_check CHECK (house_type IN ('PURCHASE', 'RENOVATION')); END IF; END $$;");
     },
   },
+  {
+    version: 7,
+    name: "house type on plan items",
+    up: async (client) => {
+      await client.query("ALTER TABLE plan_items ADD COLUMN IF NOT EXISTS house_type TEXT");
+      await client.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'plan_items_house_type_check') THEN ALTER TABLE plan_items ADD CONSTRAINT plan_items_house_type_check CHECK (house_type IN ('PURCHASE', 'RENOVATION')); END IF; END $$;");
+      // Carry over the former category-level flag (own or parent's) to existing expense positions.
+      await client.query("UPDATE plan_items p SET house_type = COALESCE(c.house_type, parent.house_type) FROM categories c LEFT JOIN categories parent ON parent.id = c.parent_id WHERE c.id = p.category_id AND p.kind = 'EXPENSE' AND COALESCE(c.house_type, parent.house_type) IS NOT NULL");
+    },
+  },
 ];
 
 const LOCK_ID = 727_001; // arbitrary app-wide advisory lock key

@@ -1,6 +1,6 @@
 export type Budget = { id: string; name: string; kind: "PERSONAL" | "SHARED"; active: boolean; archived: boolean };
-export type Category = { id: string; name: string; parentId: string | null; kind: "INCOME" | "EXPENSE"; icon?: string | null; costType?: "FIXED" | "VARIABLE" | null; houseType?: "PURCHASE" | "RENOVATION" | null; active: boolean };
-export type Plan = { id: string; name: string; budgetId: string; categoryId: string | null; kind: "INCOME" | "EXPENSE"; amountCents: string; interval: string; sharePerson1Percent: number; sharePerson2Percent: number; startMonth: string; endMonth: string | null; note: string; active: boolean };
+export type Category = { id: string; name: string; parentId: string | null; kind: "INCOME" | "EXPENSE"; icon?: string | null; costType?: "FIXED" | "VARIABLE" | null; active: boolean };
+export type Plan = { id: string; name: string; budgetId: string; categoryId: string | null; kind: "INCOME" | "EXPENSE"; amountCents: string; interval: string; sharePerson1Percent: number; sharePerson2Percent: number; houseType?: "PURCHASE" | "RENOVATION" | null; startMonth: string; endMonth: string | null; note: string; active: boolean };
 export type Transfer = { id: string; name: string; sourceBudgetId: string; targetBudgetId: string; amountCents: string; interval: string; startMonth: string; endMonth: string | null; active: boolean };
 export type Occurrence = { id: string; transferPlanId: string; month: string; actualCents: string; executed: boolean };
 export type Settings = { defaultSharePerson1Percent: number };
@@ -197,15 +197,12 @@ function splitFor(plan: Plan, budgets: Budget[], amount: number): { person1: num
 }
 
 /** Expense positions of house-flagged categories: monthly amount and amount due up to and including `month`, split per person. */
-export function houseRows(plans: Plan[], categories: Category[], budgets: Budget[], month: string, houseType: "PURCHASE" | "RENOVATION"): HouseRow[] {
-  const byId = new Map(categories.map((c) => [c.id, c]));
+export function houseRows(plans: Plan[], budgets: Budget[], month: string, houseType: "PURCHASE" | "RENOVATION"): HouseRow[] {
   const active = activeBudgetIds(budgets);
   const rows: HouseRow[] = [];
   for (const plan of plans) {
-    if (plan.kind !== "EXPENSE" || !plan.active || !active.has(plan.budgetId) || !plan.categoryId) continue;
-    const category = byId.get(plan.categoryId);
-    const type = category?.houseType ?? (category?.parentId ? byId.get(category.parentId)?.houseType : null);
-    if (type !== houseType) continue;
+    if (plan.kind !== "EXPENSE" || !plan.active || !active.has(plan.budgetId)) continue;
+    if (plan.houseType !== houseType) continue;
     let paid = 0;
     const months = Math.min(600, monthIndex(month) - monthIndex(plan.startMonth) + 1);
     for (let i = 0; i < months; i++) paid += cashCents(plan, shiftMonth(plan.startMonth, i));

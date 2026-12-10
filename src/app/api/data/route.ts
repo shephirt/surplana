@@ -21,7 +21,7 @@ function parseCents(value: unknown): number {
 
 const MONTH = /^\d{4}-\d{2}$/;
 
-type PlanValues = { name: string; budgetId: string; categoryId: string; kind: string; amountCents: number; interval: string; share1: number; share2: number; startMonth: string; endMonth: string | null; note: string };
+type PlanValues = { name: string; budgetId: string; categoryId: string; kind: string; amountCents: number; interval: string; share1: number; share2: number; startMonth: string; endMonth: string | null; note: string; houseType: string | null };
 
 async function validatePlan(body: Record<string, any>): Promise<{ values: PlanValues } | { error: string }> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const message = "Bitte gültige Planwerte, eine aktive Kategorie und Kostenanteile mit insgesamt 100 % angeben.";
@@ -34,7 +34,8 @@ async function validatePlan(body: Record<string, any>): Promise<{ values: PlanVa
   const shareOk = Number.isInteger(share1) && share1 >= 0 && share1 <= 100;
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (!name || !categoryResult.rows[0] || !budgetResult.rows[0] || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !shareOk || !INTERVALS.includes(body.interval) || !MONTH.test(body.startMonth) || (body.endMonth && !MONTH.test(body.endMonth))) return { error: message };
-  return { values: { name, budgetId: body.budgetId, categoryId: body.categoryId, kind: categoryResult.rows[0].kind, amountCents, interval: body.interval, share1, share2, startMonth: body.startMonth, endMonth: body.endMonth || null, note: typeof body.note === "string" ? body.note : "" } };
+  if (body.houseType && !isHouseType(body.houseType)) return { error: "Ungültige Hausart." };
+  return { values: { name, budgetId: body.budgetId, categoryId: body.categoryId, kind: categoryResult.rows[0].kind, amountCents, interval: body.interval, share1, share2, startMonth: body.startMonth, endMonth: body.endMonth || null, note: typeof body.note === "string" ? body.note : "", houseType: categoryResult.rows[0].kind === "EXPENSE" && body.houseType ? body.houseType : null } };
 }
 
 export async function GET() {
@@ -87,9 +88,8 @@ export async function POST(request: Request) {
         if (kind !== "INCOME" && kind !== "EXPENSE") return badRequest("Bitte die Kategorieart auswählen.");
         if (body.icon && !isCategoryIcon(body.icon)) return badRequest("Unbekanntes Symbol.");
         if (body.costType && !isCostType(body.costType)) return badRequest("Ungültige Kostenart.");
-        if (body.houseType && !isHouseType(body.houseType)) return badRequest("Ungültige Hausart.");
         const costType = body.costType || null;
-        const { rows } = await pool.query("INSERT INTO categories(id,name,parent_id,kind,icon,cost_type,house_type) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,parent_id AS \"parentId\",kind,icon,cost_type AS \"costType\",house_type AS \"houseType\",active", [id, name, body.parentId || null, kind, body.icon || null, kind === "EXPENSE" ? costType : null, kind === "EXPENSE" ? body.houseType || null : null]);
+        const { rows } = await pool.query("INSERT INTO categories(id,name,parent_id,kind,icon,cost_type) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,parent_id AS \"parentId\",kind,icon,cost_type AS \"costType\",active", [id, name, body.parentId || null, kind, body.icon || null, kind === "EXPENSE" ? costType : null]);
         return NextResponse.json(rows[0], { status: 201 });
       }
       case "set-default-share": {
@@ -108,10 +108,10 @@ export async function POST(request: Request) {
         if ("error" in checked) return badRequest(checked.error);
         const v = checked.values;
         if (body.action === "update-plan") {
-          const { rows } = await pool.query("UPDATE plan_items SET name=$2,budget_id=$3,category_id=$4,kind=$5,amount_cents=$6,interval=$7,share_person1_percent=$8,share_person2_percent=$9,start_month=$10,end_month=$11,note=$12 WHERE id=$1 RETURNING id", [body.id, v.name, v.budgetId, v.categoryId, v.kind, v.amountCents, v.interval, v.share1, v.share2, v.startMonth, v.endMonth, v.note]);
+          const { rows } = await pool.query("UPDATE plan_items SET name=$2,budget_id=$3,category_id=$4,kind=$5,amount_cents=$6,interval=$7,share_person1_percent=$8,share_person2_percent=$9,start_month=$10,end_month=$11,note=$12,house_type=$13 WHERE id=$1 RETURNING id", [body.id, v.name, v.budgetId, v.categoryId, v.kind, v.amountCents, v.interval, v.share1, v.share2, v.startMonth, v.endMonth, v.note, v.houseType]);
           return rows[0] ? NextResponse.json({ ok: true }) : badRequest("Die Planposition wurde nicht gefunden.");
         }
-        const { rows } = await pool.query("INSERT INTO plan_items(id,name,budget_id,category_id,kind,amount_cents,interval,share_person1_percent,share_person2_percent,start_month,end_month,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id", [id, v.name, v.budgetId, v.categoryId, v.kind, v.amountCents, v.interval, v.share1, v.share2, v.startMonth, v.endMonth, v.note]);
+        const { rows } = await pool.query("INSERT INTO plan_items(id,name,budget_id,category_id,kind,amount_cents,interval,share_person1_percent,share_person2_percent,start_month,end_month,note,house_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id", [id, v.name, v.budgetId, v.categoryId, v.kind, v.amountCents, v.interval, v.share1, v.share2, v.startMonth, v.endMonth, v.note, v.houseType]);
         return NextResponse.json(rows[0], { status: 201 });
       }
       case "transfer":
@@ -133,8 +133,7 @@ export async function POST(request: Request) {
         if (!name) return badRequest("Bitte einen Kategorienamen eingeben.");
         if (body.icon && !isCategoryIcon(body.icon)) return badRequest("Unbekanntes Symbol.");
         if (body.costType && !isCostType(body.costType)) return badRequest("Ungültige Kostenart.");
-        if (body.houseType && !isHouseType(body.houseType)) return badRequest("Ungültige Hausart.");
-        const { rows } = await pool.query("UPDATE categories SET name=$2, icon=$3, cost_type=CASE WHEN kind='EXPENSE' THEN $4::text END, house_type=CASE WHEN kind='EXPENSE' THEN $5::text END WHERE id=$1 RETURNING id", [body.id, name, body.icon || null, body.costType || null, body.houseType || null]);
+        const { rows } = await pool.query("UPDATE categories SET name=$2, icon=$3, cost_type=CASE WHEN kind='EXPENSE' THEN $4::text END WHERE id=$1 RETURNING id", [body.id, name, body.icon || null, body.costType || null]);
         return rows[0] ? NextResponse.json({ ok: true }) : badRequest("Die Kategorie wurde nicht gefunden.");
       }
       case "occurrence": {
