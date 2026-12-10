@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { seedDefaults } from "./migrations.ts";
 import { isCategoryIcon, isCostType, isHouseType } from "./category-icons.ts";
 
 export const BACKUP_FORMAT = "surplana-backup";
@@ -63,6 +64,22 @@ export async function restoreBackup(pool: Pool, data: BackupPayload) {
     for (const t of data.transfers) await client.query("INSERT INTO transfer_plans(id,name,source_budget_id,target_budget_id,amount_cents,interval,start_month,end_month,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)", [t.id, t.name, t.sourceBudgetId, t.targetBudgetId, String(t.amountCents), t.interval ?? "MONTHLY", t.startMonth, t.endMonth ?? null, t.active]);
     for (const o of data.occurrences) await client.query("INSERT INTO transfer_occurrences(id,transfer_plan_id,month,actual_cents,executed) VALUES($1,$2,$3,$4,$5)", [o.id, o.transferPlanId, o.month, String(o.actualCents), o.executed]);
     if (data.settings) await client.query("INSERT INTO app_settings(key,value) VALUES('defaultSharePerson1Percent',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [String(data.settings.defaultSharePerson1Percent)]);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Deletes all application data and restores the initial state (two persons, default categories, default settings). */
+export async function resetAll(pool: Pool) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    for (const table of ["transfer_occurrences", "transfer_plans", "plan_items", "categories", "budgets", "app_settings"]) await client.query(`DELETE FROM ${table}`);
+    await seedDefaults(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

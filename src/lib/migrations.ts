@@ -2,6 +2,19 @@ import type { Pool, PoolClient } from "pg";
 
 export type Migration = { version: number; name: string; up: (client: PoolClient) => Promise<void> };
 
+/** Default budgets and categories; only inserts into empty tables. */
+export async function seedDefaults(client: Pick<PoolClient, "query">) {
+  const budgets = await client.query("SELECT COUNT(*)::int AS count FROM budgets");
+  if (budgets.rows[0].count === 0) {
+    await client.query("INSERT INTO budgets (id,name,kind) VALUES ('person-1','Person 1','PERSONAL'),('person-2','Person 2','PERSONAL')");
+  }
+  const categories = await client.query("SELECT COUNT(*)::int AS count FROM categories");
+  if (categories.rows[0].count === 0) {
+    const defaults = ["Wohnen", "KFZ", "Lebenshaltung", "Versicherungen", "Freizeit", "Einkommen", "Sonstiges"];
+    for (const name of defaults) await client.query("INSERT INTO categories(id,name,kind) VALUES($1,$2,$3)", [crypto.randomUUID(), name, name === "Einkommen" ? "INCOME" : "EXPENSE"]);
+  }
+}
+
 // Append new migrations at the end. Never edit or reorder applied ones.
 export const migrations: Migration[] = [
   {
@@ -85,15 +98,7 @@ export const migrations: Migration[] = [
           END IF;
         END $$;
       `);
-      const budgets = await client.query("SELECT COUNT(*)::int AS count FROM budgets");
-      if (budgets.rows[0].count === 0) {
-        await client.query("INSERT INTO budgets (id,name,kind) VALUES ('person-1','Person 1','PERSONAL'),('person-2','Person 2','PERSONAL')");
-      }
-      const categories = await client.query("SELECT COUNT(*)::int AS count FROM categories");
-      if (categories.rows[0].count === 0) {
-        const defaults = ["Wohnen", "KFZ", "Lebenshaltung", "Versicherungen", "Freizeit", "Einkommen", "Sonstiges"];
-        for (const name of defaults) await client.query("INSERT INTO categories(id,name,kind) VALUES($1,$2,$3)", [crypto.randomUUID(), name, name === "Einkommen" ? "INCOME" : "EXPENSE"]);
-      }
+      await seedDefaults(client);
     },
   },
   {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureDatabase, pool } from "@/lib/db";
 import { loadAll } from "@/lib/data";
-import { BACKUP_FORMAT, BACKUP_VERSION, restoreBackup, validateBackup, type BackupPayload } from "@/lib/backup";
+import { BACKUP_FORMAT, BACKUP_VERSION, resetAll, restoreBackup, validateBackup, type BackupPayload } from "@/lib/backup";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,5 +40,19 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("Backup import failed", error);
     return NextResponse.json({ error: "Import fehlgeschlagen. Die bestehenden Daten wurden nicht verändert." }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  let body: { confirm?: string } = {};
+  try { body = await request.json(); } catch { /* handled below */ }
+  if (body.confirm !== "ZURÜCKSETZEN") return NextResponse.json({ error: "Bestätigung fehlt." }, { status: 400 });
+  try {
+    await ensureDatabase();
+    await resetAll(pool);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Reset failed", error);
+    return NextResponse.json({ error: "Zurücksetzen fehlgeschlagen. Die Daten wurden nicht verändert." }, { status: 500 });
   }
 }
