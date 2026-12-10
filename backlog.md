@@ -7,3 +7,4 @@
 - [x] How much savings do i have to make per month to have a proper reserve for payments with a bigger payment interval, e.g. yearly payments
 - [x] Add capability to maintain a default sharing ratio instead of having 50:50
 - [x] Only need to maintain one ratio and the other is being autocalculated
+- [x] Option to apply the global defined ratio to all items

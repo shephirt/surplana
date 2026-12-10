@@ -91,6 +91,13 @@ export async function POST(request: Request) {
         const { rows } = await pool.query("INSERT INTO categories(id,name,parent_id,kind,icon,house_type) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,parent_id AS \"parentId\",kind,icon,house_type AS \"houseType\",active", [id, name, body.parentId || null, kind, body.icon || null, kind === "EXPENSE" ? body.houseType || null : null]);
         return NextResponse.json(rows[0], { status: 201 });
       }
+      case "apply-default-share": {
+        const stored = await pool.query("SELECT value FROM app_settings WHERE key='defaultSharePerson1Percent'");
+        const share = stored.rows[0] ? Number(stored.rows[0].value) : 50;
+        if (!Number.isInteger(share) || share < 0 || share > 100) return badRequest("Ungültiger Standard-Anteil.");
+        const { rowCount } = await pool.query("UPDATE plan_items SET share_person1_percent=$1, share_person2_percent=$2 WHERE kind='EXPENSE' AND budget_id IN (SELECT id FROM budgets WHERE kind='SHARED')", [share, 100 - share]);
+        return NextResponse.json({ ok: true, updated: rowCount });
+      }
       case "set-default-share": {
         const share = Number(body.sharePerson1Percent);
         if (!Number.isInteger(share) || share < 0 || share > 100) return badRequest("Der Anteil muss eine ganze Zahl zwischen 0 und 100 sein.");
