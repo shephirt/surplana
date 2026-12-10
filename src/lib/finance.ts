@@ -1,9 +1,10 @@
 export type Budget = { id: string; name: string; kind: "PERSONAL" | "SHARED"; active: boolean; archived: boolean };
-export type Category = { id: string; name: string; parentId: string | null; kind: "INCOME" | "EXPENSE"; icon?: string | null; costType?: "FIXED" | "VARIABLE" | null; active: boolean };
+export type Category = { id: string; name: string; parentId: string | null; kind: "INCOME" | "EXPENSE"; icon?: string | null; costType?: "FIXED" | "VARIABLE" | null; houseType?: "PURCHASE" | "RENOVATION" | null; active: boolean };
 export type Plan = { id: string; name: string; budgetId: string; categoryId: string | null; kind: "INCOME" | "EXPENSE"; amountCents: string; interval: string; sharePerson1Percent: number; sharePerson2Percent: number; startMonth: string; endMonth: string | null; note: string; active: boolean };
 export type Transfer = { id: string; name: string; sourceBudgetId: string; targetBudgetId: string; amountCents: string; interval: string; startMonth: string; endMonth: string | null; active: boolean };
 export type Occurrence = { id: string; transferPlanId: string; month: string; actualCents: string; executed: boolean };
-export type Data = { budgets: Budget[]; categories: Category[]; plans: Plan[]; transfers: Transfer[]; occurrences: Occurrence[] };
+export type Settings = { defaultSharePerson1Percent: number };
+export type Data = { budgets: Budget[]; categories: Category[]; plans: Plan[]; transfers: Transfer[]; occurrences: Occurrence[]; settings: Settings };
 
 export const INTERVAL_MONTHS: Record<string, number> = { MONTHLY: 1, QUARTERLY: 3, HALF_YEARLY: 6, YEARLY: 12 };
 
@@ -153,4 +154,66 @@ export function costTypeTotals(plans: Plan[], categories: Category[], budgets: B
     if (type === "FIXED") result.fixed += cents; else if (type === "VARIABLE") result.variable += cents; else result.unset += cents;
   }
   return result;
+}
+
+const activeBudgetIds = (budgets: Budget[]) => new Set(budgets.filter((b) => b.active && !b.archived).map((b) => b.id));
+
+/** Income of the first two personal budgets for a month and the resulting ratio (null if no income). */
+export function incomeRatio(plans: Plan[], budgets: Budget[], month: string): { person1: number; person2: number; person1Percent: number | null } {
+  const personal = budgets.filter((b) => b.kind === "PERSONAL" && b.active && !b.archived);
+  const income = (budgetId?: string) => budgetId ? plans.filter((p) => p.kind === "INCOME" && p.budgetId === budgetId).reduce((sum, p) => sum + averageCents(p, month), 0) : 0;
+  const person1 = income(personal[0]?.id), person2 = income(personal[1]?.id);
+  const total = person1 + person2;
+  return { person1, person2, person1Percent: total > 0 ? Math.min(100, Math.max(0, Math.round(person1 / total * 100))) : null };
+}
+
+export type ReserveItem = { plan: Plan; monthly: number; nextDue: string | null; saved: number };
+
+/** Recurring expenses with an interval longer than a month: what to put aside every month. */
+export function reserveItems(plans: Plan[], budgets: Budget[], month: string): { items: ReserveItem[]; monthlyTotal: number; savedTotal: number } {
+  const active = activeBudgetIds(budgets);
+  const items: ReserveItem[] = [];
+  for (const plan of plans) {
+    const step = INTERVAL_MONTHS[plan.interval];
+    if (plan.kind !== "EXPENSE" || !plan.active || !active.has(plan.budgetId) || !step || step < 2) continue;
+    if (plan.endMonth && plan.endMonth < month) continue;
+    let nextDue: string | null = null;
+    for (let i = 0; i < 24 && !nextDue; i++) { const m = shiftMonth(month, i); if (cashCents(plan, m) > 0) nextDue = m; }
+    const started = plan.startMonth <= month;
+    const elapsed = started ? (monthIndex(month) - monthIndex(plan.startMonth)) % step : 0;
+    items.push({ plan, monthly: monthlyCents(plan), nextDue, saved: Math.round(Number(plan.amountCents) * elapsed / step) });
+  }
+  items.sort((a, b) => (a.nextDue ?? "9999").localeCompare(b.nextDue ?? "9999") || collator.compare(a.plan.name, b.plan.name));
+  return { items, monthlyTotal: items.reduce((s, i) => s + i.monthly, 0), savedTotal: items.reduce((s, i) => s + i.saved, 0) };
+}
+
+export type HouseRow = { plan: Plan; monthly: { person1: number; person2: number; total: number }; paid: { person1: number; person2: number; total: number } };
+
+function splitFor(plan: Plan, budgets: Budget[], amount: number): { person1: number; person2: number; total: number } {
+  const budget = budgets.find((b) => b.id === plan.budgetId);
+  if (budget?.kind === "SHARED") { const first = Math.round(amount * plan.sharePerson1Percent / 100); return { person1: first, person2: amount - first, total: amount }; }
+  const index = budgets.filter((b) => b.kind === "PERSONAL").findIndex((b) => b.id === plan.budgetId);
+  return { person1: index === 0 ? amount : 0, person2: index === 1 ? amount : 0, total: amount };
+}
+
+/** Expense positions of house-flagged categories: monthly amount and amount due up to and including `month`, split per person. */
+export function houseRows(plans: Plan[], categories: Category[], budgets: Budget[], month: string, houseType: "PURCHASE" | "RENOVATION"): HouseRow[] {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const active = activeBudgetIds(budgets);
+  const rows: HouseRow[] = [];
+  for (const plan of plans) {
+    if (plan.kind !== "EXPENSE" || !plan.active || !active.has(plan.budgetId) || !plan.categoryId) continue;
+    const category = byId.get(plan.categoryId);
+    const type = category?.houseType ?? (category?.parentId ? byId.get(category.parentId)?.houseType : null);
+    if (type !== houseType) continue;
+    let paid = 0;
+    const months = Math.min(600, monthIndex(month) - monthIndex(plan.startMonth) + 1);
+    for (let i = 0; i < months; i++) paid += cashCents(plan, shiftMonth(plan.startMonth, i));
+    rows.push({ plan, monthly: splitFor(plan, budgets, averageCents(plan, month)), paid: splitFor(plan, budgets, paid) });
+  }
+  return rows.sort((a, b) => collator.compare(a.plan.name, b.plan.name));
+}
+
+export function sumRows(rows: HouseRow[], key: "monthly" | "paid") {
+  return rows.reduce((s, r) => ({ person1: s.person1 + r[key].person1, person2: s.person2 + r[key].person2, total: s.total + r[key].total }), { person1: 0, person2: 0, total: 0 });
 }

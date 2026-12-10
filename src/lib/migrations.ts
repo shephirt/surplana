@@ -119,6 +119,21 @@ export const migrations: Migration[] = [
       await client.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'transfer_plans_interval_check') THEN ALTER TABLE transfer_plans ADD CONSTRAINT transfer_plans_interval_check CHECK (interval IN ('MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY', 'ONCE')); END IF; END $$;");
     },
   },
+  {
+    version: 5,
+    name: "app settings",
+    up: async (client) => {
+      await client.query("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    },
+  },
+  {
+    version: 6,
+    name: "category house type",
+    up: async (client) => {
+      await client.query("ALTER TABLE categories ADD COLUMN IF NOT EXISTS house_type TEXT");
+      await client.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'categories_house_type_check') THEN ALTER TABLE categories ADD CONSTRAINT categories_house_type_check CHECK (house_type IN ('PURCHASE', 'RENOVATION')); END IF; END $$;");
+    },
+  },
 ];
 
 const LOCK_ID = 727_001; // arbitrary app-wide advisory lock key

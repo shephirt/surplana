@@ -2,12 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { cashCents, eur, yearMonths, yearRows, type Budget, type Plan, type YearMode } from "@/lib/finance";
+import { cashCents, eur, reserveItems, yearMonths, yearRows, type Budget, type Plan, type YearMode } from "@/lib/finance";
 
 const monthName = (month: string) => new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" }).format(new Date(`${month}-01T12:00:00Z`));
 const periodLabel: Record<string, string> = { QUARTERLY: "vierteljährlich", HALF_YEARLY: "halbjährlich", YEARLY: "jährlich", ONCE: "einmalig" };
 
-export default function YearView({ plans, budgets, initialYear }: { plans: Plan[]; budgets: Budget[]; initialYear: number }) {
+export default function YearView({ plans, budgets, initialYear, month }: { plans: Plan[]; budgets: Budget[]; initialYear: number; month: string }) {
   const [year, setYear] = useState(initialYear);
   const [mode, setMode] = useState<YearMode>("cash");
   const rows = useMemo(() => yearRows(plans, budgets, year, mode), [plans, budgets, year, mode]);
@@ -16,6 +16,7 @@ export default function YearView({ plans, budgets, initialYear }: { plans: Plan[
   const activeIds = new Set(budgets.filter((b) => b.active && !b.archived).map((b) => b.id));
   const budgetName = (id: string) => budgets.find((b) => b.id === id)?.name ?? "Unbekannt";
   const months = yearMonths(year);
+  const reserve = useMemo(() => reserveItems(plans, budgets, month), [plans, budgets, month]);
   const periodic = plans.filter((plan) => plan.active && activeIds.has(plan.budgetId) && plan.interval !== "MONTHLY" && months.some((m) => cashCents(plan, m) > 0));
 
   return <>
@@ -43,5 +44,15 @@ export default function YearView({ plans, budgets, initialYear }: { plans: Plan[
       {periodic.map((plan) => <tr key={plan.id}><td><div className="row-title">{plan.name}</div><div className="row-sub">{plan.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</div></td><td>{budgetName(plan.budgetId)}</td><td><span className="pill">{periodLabel[plan.interval]}</span></td><td>{months.filter((m) => cashCents(plan, m) > 0).map(monthName).join(", ")}</td><td className={`right amount ${plan.kind === "INCOME" ? "income" : ""}`}>{plan.kind === "INCOME" ? "+" : "−"}{eur(Number(plan.amountCents))}</td></tr>)}
       {periodic.length === 0 && <tr><td colSpan={5} className="empty">Keine periodischen oder einmaligen Positionen in {year}.</td></tr>}
     </tbody></table></div></section>
+    <section className="panel"><div className="panel-heading"><div><h2>Rücklagen für größere Zahlungen</h2><p>Monatlich zurückzulegen, damit vierteljährliche, halbjährliche und jährliche Ausgaben gedeckt sind · Stand {month}</p></div><strong>{eur(reserve.monthlyTotal)} / Monat</strong></div>
+      <div className="summary-grid detail-summary house-summary">
+        <article className="summary-card total-card"><div className="card-top"><span>Rücklage pro Monat</span></div><strong>{eur(reserve.monthlyTotal)}</strong><small>Summe der Monatsanteile</small></article>
+        <article className="summary-card"><div className="card-top"><span>Sollstand heute</span></div><strong>{eur(reserve.savedTotal)}</strong><small>Bereits angesparter Anteil bis zur nächsten Fälligkeit</small></article>
+        <article className="summary-card"><div className="card-top"><span>Positionen</span></div><strong>{reserve.items.length}</strong><small>Mit Intervall über einem Monat</small></article>
+      </div>
+      <div className="table-wrap"><table><thead><tr><th>POSITION</th><th>KONTO</th><th>INTERVALL</th><th>NÄCHSTE FÄLLIGKEIT</th><th className="right">BETRAG</th><th className="right">PRO MONAT</th><th className="right">SOLLSTAND</th></tr></thead><tbody>
+        {reserve.items.map((item) => <tr key={item.plan.id}><td><div className="row-title">{item.plan.name}</div></td><td>{budgetName(item.plan.budgetId)}</td><td><span className="pill">{periodLabel[item.plan.interval]}</span></td><td>{item.nextDue ?? "–"}</td><td className="right">{eur(Number(item.plan.amountCents))}</td><td className="right amount">{eur(item.monthly)}</td><td className="right">{eur(item.saved)}</td></tr>)}
+        {reserve.items.length === 0 && <tr><td colSpan={7} className="empty">Keine Ausgaben mit Intervall über einem Monat.</td></tr>}
+      </tbody></table></div></section>
   </>;
 }

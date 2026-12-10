@@ -11,6 +11,11 @@ export function CategoryIcon({ name, size = 14 }: { name?: string | null; size?:
   return Icon ? <Icon size={size} aria-hidden="true" /> : null;
 }
 
+/** Form field: submits `houseType` (empty = not part of the house tracker). */
+export function HouseTypeSelect({ initial, disabled }: { initial?: string | null; disabled?: boolean }) {
+  return <label>Haus-Tracker<select name="houseType" defaultValue={initial ?? ""} disabled={disabled}><option value="">Nicht im Haus-Tracker</option><option value="PURCHASE">Hauskauf (z. B. Kredit)</option><option value="RENOVATION">Renovierung</option></select></label>;
+}
+
 /** Form field: submits the cost type as `costType` (only relevant for expenses). */
 export function CostTypeSelect({ initial, disabled }: { initial?: string | null; disabled?: boolean }) {
   return <label>Kostenart<select name="costType" defaultValue={initial ?? ""} disabled={disabled}><option value="">Nicht festgelegt</option><option value="FIXED">Fix (gleichbleibend)</option><option value="VARIABLE">Variabel (schwankend)</option></select></label>;

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureDatabase, pool } from "@/lib/db";
 import { loadAll } from "@/lib/data";
-import { isCategoryIcon, isCostType } from "@/lib/category-icons";
+import { isCategoryIcon, isCostType, isHouseType } from "@/lib/category-icons";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,9 +28,10 @@ async function validatePlan(body: Record<string, any>): Promise<{ values: PlanVa
   const amountCents = parseCents(body.amount);
   const categoryResult = body.categoryId ? await pool.query("SELECT kind FROM categories WHERE id=$1 AND active=TRUE", [body.categoryId]) : { rows: [] };
   const budgetResult = body.budgetId ? await pool.query("SELECT kind FROM budgets WHERE id=$1 AND active=TRUE AND archived=FALSE", [body.budgetId]) : { rows: [] };
+  // Only person 1's share is maintained; person 2's share is derived.
   const share1 = Number(body.sharePerson1Percent ?? 50);
-  const share2 = Number(body.sharePerson2Percent ?? 50);
-  const shareOk = Number.isInteger(share1) && Number.isInteger(share2) && share1 >= 0 && share1 <= 100 && share2 >= 0 && share2 <= 100 && share1 + share2 === 100;
+  const share2 = 100 - share1;
+  const shareOk = Number.isInteger(share1) && share1 >= 0 && share1 <= 100;
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (!name || !categoryResult.rows[0] || !budgetResult.rows[0] || !Number.isSafeInteger(amountCents) || amountCents <= 0 || !shareOk || !INTERVALS.includes(body.interval) || !MONTH.test(body.startMonth) || (body.endMonth && !MONTH.test(body.endMonth))) return { error: message };
   return { values: { name, budgetId: body.budgetId, categoryId: body.categoryId, kind: categoryResult.rows[0].kind, amountCents, interval: body.interval, share1, share2, startMonth: body.startMonth, endMonth: body.endMonth || null, note: typeof body.note === "string" ? body.note : "" } };
@@ -86,9 +87,16 @@ export async function POST(request: Request) {
         if (kind !== "INCOME" && kind !== "EXPENSE") return badRequest("Bitte die Kategorieart auswählen.");
         if (body.icon && !isCategoryIcon(body.icon)) return badRequest("Unbekanntes Symbol.");
         if (body.costType && !isCostType(body.costType)) return badRequest("Ungültige Kostenart.");
+        if (body.houseType && !isHouseType(body.houseType)) return badRequest("Ungültige Hausart.");
         const costType = body.costType || null;
-        const { rows } = await pool.query("INSERT INTO categories(id,name,parent_id,kind,icon,cost_type) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,parent_id AS \"parentId\",kind,icon,cost_type AS \"costType\",active", [id, name, body.parentId || null, kind, body.icon || null, kind === "EXPENSE" ? costType : null]);
+        const { rows } = await pool.query("INSERT INTO categories(id,name,parent_id,kind,icon,cost_type,house_type) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,parent_id AS \"parentId\",kind,icon,cost_type AS \"costType\",house_type AS \"houseType\",active", [id, name, body.parentId || null, kind, body.icon || null, kind === "EXPENSE" ? costType : null, kind === "EXPENSE" ? body.houseType || null : null]);
         return NextResponse.json(rows[0], { status: 201 });
+      }
+      case "set-default-share": {
+        const share = Number(body.sharePerson1Percent);
+        if (!Number.isInteger(share) || share < 0 || share > 100) return badRequest("Der Anteil muss eine ganze Zahl zwischen 0 und 100 sein.");
+        await pool.query("INSERT INTO app_settings(key,value) VALUES('defaultSharePerson1Percent',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [String(share)]);
+        return NextResponse.json({ ok: true });
       }
       case "delete-category": {
         const { rows } = await pool.query("DELETE FROM categories WHERE id=$1 RETURNING id", [body.id]);
@@ -125,7 +133,8 @@ export async function POST(request: Request) {
         if (!name) return badRequest("Bitte einen Kategorienamen eingeben.");
         if (body.icon && !isCategoryIcon(body.icon)) return badRequest("Unbekanntes Symbol.");
         if (body.costType && !isCostType(body.costType)) return badRequest("Ungültige Kostenart.");
-        const { rows } = await pool.query("UPDATE categories SET name=$2, icon=$3, cost_type=CASE WHEN kind='EXPENSE' THEN $4::text END WHERE id=$1 RETURNING id", [body.id, name, body.icon || null, body.costType || null]);
+        if (body.houseType && !isHouseType(body.houseType)) return badRequest("Ungültige Hausart.");
+        const { rows } = await pool.query("UPDATE categories SET name=$2, icon=$3, cost_type=CASE WHEN kind='EXPENSE' THEN $4::text END, house_type=CASE WHEN kind='EXPENSE' THEN $5::text END WHERE id=$1 RETURNING id", [body.id, name, body.icon || null, body.costType || null, body.houseType || null]);
         return rows[0] ? NextResponse.json({ ok: true }) : badRequest("Die Kategorie wurde nicht gefunden.");
       }
       case "occurrence": {

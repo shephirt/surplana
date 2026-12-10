@@ -1,7 +1,9 @@
-- [ ] New Features
-  - [ ] Calculate income ratio between person 1 and 2
-  - [ ] Keep track of who paid how much for the house
-    - [ ] Include a checkbox in the category maintenance which makes expenses from this category directly visible in the house expense tracker, e.g. loan
-    - [ ] have separate lists for the costs of buying the house and renovations for the house
-- [ ] Move expenses between the persons or the common accounts
-- [ ] How much savings do i have to make per month to have a proper reserve for payments with a bigger payment interval, e.g. yearly payments
+- [x] New Features
+  - [x] Calculate income ratio between person 1 and 2
+  - [x] Keep track of who paid how much for the house
+    - [x] Include a checkbox in the category maintenance which makes expenses from this category directly visible in the house expense tracker, e.g. loan
+    - [x] have separate lists for the costs of buying the house and renovations for the house
+- [x] Move expenses between into budgets of other persons or the common accounts
+- [x] How much savings do i have to make per month to have a proper reserve for payments with a bigger payment interval, e.g. yearly payments
+- [x] Add capability to maintain a default sharing ratio instead of having 50:50
+- [x] Only need to maintain one ratio and the other is being autocalculated

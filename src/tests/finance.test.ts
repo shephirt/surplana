@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { averageCents, cashCents, categoryTotals, costTypeTotals, greetingFor, hourIn, isDirectTransfer, monthlyCents, shiftMonth, sharedSplit, sortByKindAndName, sortCategories, yearRows, type Budget, type Category, type Plan } from "../lib/finance.ts";
+import { houseRows, incomeRatio, reserveItems, sumRows, averageCents, cashCents, categoryTotals, costTypeTotals, greetingFor, hourIn, isDirectTransfer, monthlyCents, shiftMonth, sharedSplit, sortByKindAndName, sortCategories, yearRows, type Budget, type Category, type Plan } from "../lib/finance.ts";
 
 const plan = (over: Partial<Plan>): Plan => ({ id: "p", name: "x", budgetId: "b1", categoryId: null, kind: "EXPENSE", amountCents: "12000", interval: "MONTHLY", sharePerson1Percent: 50, sharePerson2Percent: 50, startMonth: "2026-01", endMonth: null, note: "", active: true, ...over });
 const budgets: Budget[] = [{ id: "b1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "s1", name: "S", kind: "SHARED", active: true, archived: false }, { id: "old", name: "Old", kind: "SHARED", active: false, archived: true }];
@@ -95,4 +95,29 @@ test("isDirectTransfer only for person-to-person", () => {
 test("cashCents works for transfers with an interval", () => {
   const t = { amountCents: "5000", interval: "QUARTERLY", startMonth: "2026-01", endMonth: null, active: true };
   assert.deepEqual(["2026-01", "2026-02", "2026-04"].map((m) => cashCents(t, m)), [5000, 0, 5000]);
+});
+
+test("incomeRatio derives person 1 share from income", () => {
+  const b: Budget[] = [{ id: "p1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "p2", name: "B", kind: "PERSONAL", active: true, archived: false }];
+  const r = incomeRatio([plan({ kind: "INCOME", budgetId: "p1", amountCents: "300000" }), plan({ kind: "INCOME", budgetId: "p2", amountCents: "200000" })], b, "2026-03");
+  assert.equal(r.person1Percent, 60);
+  assert.equal(incomeRatio([], b, "2026-03").person1Percent, null);
+});
+
+test("reserveItems lists periodic expenses with monthly reserve and next due", () => {
+  const r = reserveItems([plan({ interval: "YEARLY", amountCents: "120000", startMonth: "2026-03" }), plan({ interval: "MONTHLY" }), plan({ interval: "QUARTERLY", amountCents: "3000", startMonth: "2026-01" })], budgets, "2026-06");
+  assert.equal(r.items.length, 2);
+  assert.equal(r.monthlyTotal, 10000 + 1000);
+  assert.equal(r.items.find((i) => i.plan.interval === "YEARLY")?.nextDue, "2027-03");
+  assert.equal(r.items.find((i) => i.plan.interval === "YEARLY")?.saved, 30000);
+});
+
+test("houseRows splits per person and accumulates what is due so far", () => {
+  const cats: Category[] = [{ id: "h", name: "Kredit", kind: "EXPENSE", parentId: null, houseType: "PURCHASE", active: true }, { id: "h2", name: "Zins", kind: "EXPENSE", parentId: "h", active: true }];
+  const bs: Budget[] = [{ id: "p1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "p2", name: "B", kind: "PERSONAL", active: true, archived: false }, { id: "s", name: "S", kind: "SHARED", active: true, archived: false }];
+  const rows = houseRows([plan({ budgetId: "s", categoryId: "h", amountCents: "1000", sharePerson1Percent: 60, sharePerson2Percent: 40, startMonth: "2026-01" }), plan({ budgetId: "p2", categoryId: "h2", amountCents: "500", startMonth: "2026-02" }), plan({ categoryId: "h", kind: "INCOME" })], cats, bs, "2026-03", "PURCHASE");
+  assert.equal(rows.length, 2);
+  const total = sumRows(rows, "paid");
+  assert.deepEqual(total, { person1: 1800, person2: 1200 + 1000, total: 3000 + 1000 });
+  assert.equal(houseRows([], cats, bs, "2026-03", "RENOVATION").length, 0);
 });
