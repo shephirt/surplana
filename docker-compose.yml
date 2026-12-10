@@ -1,6 +1,6 @@
 services:
   app:
-    image: ghcr.io/shephirt/financeview:latest
+    image: ghcr.io/shephirt/surplana:latest
     pull_policy: always
     restart: unless-stopped
     environment:

@@ -15,7 +15,7 @@ Danach `npm run dev` aufrufen und `http://localhost:3000` öffnen. Beim App-Star
 
 ## Mit Docker Compose
 
-Die Standard-Konfiguration ist für Produktion und lädt `ghcr.io/shephirt/financeview:latest` aus GitHub Container Registry:
+Die Standard-Konfiguration ist für Produktion und lädt `ghcr.io/shephirt/surplana:latest` aus GitHub Container Registry:
 
 ```bash
 cp .env.example .env
@@ -87,10 +87,12 @@ docker compose up -d app
 Der Workflow unter `.github/workflows/build-image.yml` baut das Image bei Pull Requests zur Prüfung, veröffentlicht es aber erst bei Pushes auf `main`/`master` und bei Versions-Tags (`v*`). Veröffentlichte Images liegen unter:
 
 ```text
-ghcr.io/shephirt/financeview
+ghcr.io/shephirt/surplana
 ```
 
 Auf dem Standard-Branch erhält das Image den Tag `latest`; Branches, Versions-Tags und Commit-SHAs bekommen eigene Tags. Das Image wird für `linux/amd64` gebaut.
+
+Hinweis zur Umbenennung: Das Image heißt jetzt `ghcr.io/shephirt/surplana`. Volumes (`financeview_data_v18`, `financeview_backups`) und die Datenbank-Standardwerte behalten bewusst ihre alten Namen, damit bestehende Daten erhalten bleiben. Bei bestehenden Installationen nur den `image:`-Eintrag in der Compose-Datei anpassen.
 
 Das Produktions-Compose zieht das veröffentlichte Image bei jedem Start. Bei einem privaten GHCR-Paket muss der Host vorher angemeldet sein:
 
