@@ -8,7 +8,7 @@ Voraussetzungen: Node.js 26 LTS und PostgreSQL 18.
 
 ```bash
 npm install
-cp .env.example .env
+cp .env.example .env   # Datenbank-Zugang für die lokale Entwicklung
 ```
 
 Danach `npm run dev` aufrufen und `http://localhost:3000` öffnen. Beim App-Start wird das Datenbankschema idempotent aktualisiert; fehlende Startkategorien und Budgets werden angelegt.
@@ -18,16 +18,15 @@ Danach `npm run dev` aufrufen und `http://localhost:3000` öffnen. Beim App-Star
 Die Standard-Konfiguration ist für Produktion und lädt `ghcr.io/shephirt/surplana:latest` aus GitHub Container Registry:
 
 ```bash
-cp .env.example .env
-```
-
-Vor dem Start `POSTGRES_PASSWORD` in `.env` durch ein eigenes Kennwort ersetzen, dann ausführen:
-
-```bash
+./scripts/init-env.sh
 docker compose up -d
 ```
 
-Das Passwort wird als separates PostgreSQL-Umgebungsfeld übergeben, nicht in eine Verbindungs-URL eingesetzt. Wenn es `$` enthält, den Wert in `.env` in einfache Anführungszeichen setzen, z. B. `POSTGRES_PASSWORD='abc$def'`, damit Compose ihn nicht als Variablenersetzung behandelt.
+Das Skript erzeugt `.env` aus `.env.example` mit einem zufälligen, alphanumerischen Datenbankpasswort (keine Sonderzeichen, kein Quoting nötig). Eine vorhandene `.env` wird nicht überschrieben (`--force` erzwingt es; das Passwort in einem bestehenden Datenbank-Volume ändert sich dadurch nicht).
+
+Alle drei Dienste (`app`, `db`, `backup`) lesen dieselbe `.env` per `env_file`. Benutzer, Passwort und Datenbankname werden also nur an einer Stelle gepflegt; nur `PGHOST=db` ist in der Compose-Datei fest verdrahtet. Fehlt das Passwort, bricht Compose mit einer Fehlermeldung ab. Wer eine eigene Compose-Datei nutzt (z. B. mit Reverse-Proxy-Netzwerk), übernimmt `env_file: .env` für alle Dienste und lässt keine einzelnen Variablen abweichen.
+
+**Bestehende Installationen:** Falls deine `.env` nur `POSTGRES_PASSWORD` enthält, ergänze `POSTGRES_USER=financeview` und `POSTGRES_DB=financeview`. Diese Werte standen bisher als Standardwerte in der Compose-Datei und stecken weiterhin in deiner Datenbank. Das Passwort in der `.env` muss zum Passwort in der Datenbank passen; zum Ändern: `docker compose exec -T db psql -U "$POSTGRES_USER" -c "ALTER USER ..."`.
 
 Für lokale Änderungen die Dev-Variante als Compose-Overlay verwenden. Sie baut das App-Image lokal:
 
@@ -44,7 +43,7 @@ Die App ist unter Port 3000 erreichbar. Das Datenbankschema wird beim App-Start 
 - **Dump wiederherstellen:**
 
 ```bash
-docker compose cp backup:/backups/financeview-<zeitstempel>.dump ./restore.dump
+docker compose cp backup:/backups/surplana-<zeitstempel>.dump ./restore.dump
 docker compose exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < restore.dump
 ```
 
