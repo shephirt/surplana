@@ -15,7 +15,7 @@ const currentMonth = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin
 const emptyData: Data = { budgets: [], categories: [], plans: [], transfers: [], occurrences: [], settings: { defaultSharePerson1Percent: 50 } };
 const navIcon = (item: string, shared = false): LucideIcon => item === "Übersicht" ? LayoutDashboard : item === "Gemeinschaftskonten" ? Users : item === "Kategorien" ? Tags : item === "Jahresansicht" ? CalendarRange : item === "Berichte" ? ChartColumn : item === "Daten" ? Database : item === "Haus" ? House : shared ? Landmark : User;
 const greeting = () => greetingFor(hourIn("Europe/Berlin"));
-const noticeFor: Record<string, string> = { "delete-plan": "Position gelöscht.", "delete-category": "Kategorie gelöscht.", "delete-transfer": "Umbuchung gelöscht.", "rename-budget": "Name gespeichert.", "archive-budget": "Konto aktualisiert.", "update-category": "Kategorie gespeichert.", "set-default-share": "Standard-Aufteilung gespeichert." };
+const noticeFor: Record<string, string> = { "delete-plan": "Position gelöscht.", "delete-category": "Kategorie gelöscht.", "delete-transfer": "Umbuchung gelöscht.", "rename-budget": "Name gespeichert.", "archive-budget": "Konto aktualisiert.", "update-category": "Kategorie gespeichert.", "set-default-share": "Standard-Aufteilung gespeichert.", "set-category-house": "Haus-Tracker aktualisiert." };
 const savedNotice: Record<string, string> = { plan: "Position gespeichert.", "update-plan": "Änderungen gespeichert.", transfer: "Umbuchung gespeichert.", "update-transfer": "Änderungen gespeichert.", budget: "Konto angelegt.", category: "Kategorie gespeichert.", occurrence: "Ist-Betrag gespeichert." };
 type Editing = { type: "plan"; plan: Plan } | { type: "transfer"; transfer: Transfer } | { type: "category"; category: Category } | { type: "person"; budget: Budget } | null;
 const periodLabel: Record<string, string> = { MONTHLY: "monatlich", QUARTERLY: "vierteljährlich", HALF_YEARLY: "halbjährlich", YEARLY: "jährlich", ONCE: "einmalig" };
@@ -203,7 +203,7 @@ export default function Home() {
               <section className="panel form-panel"><div className="panel-heading"><div><h2>Umbuchung planen</h2><p>Zwischen beliebigen Budgets transferieren</p></div></div><TransferForm budgets={activeBudgets} month={month} save={save} busy={busy} /></section></aside></div>}
 
             {tab === "Jahresansicht" && <YearView plans={data.plans} budgets={data.budgets} initialYear={Number(month.slice(0, 4))} month={month} />}
-            {tab === "Haus" && <HouseView plans={data.plans} categories={data.categories} budgets={data.budgets} month={month} monthTitle={monthTitle} p1Name={p1Name} p2Name={p2Name} />}
+            {tab === "Haus" && <HouseView busy={busy} onSet={(id, houseType) => void action({ action: "set-category-house", id, houseType: houseType ?? "" })} plans={data.plans} categories={data.categories} budgets={data.budgets} month={month} monthTitle={monthTitle} p1Name={p1Name} p2Name={p2Name} />}
             {tab === "Berichte" && <Reports plans={data.plans} categories={data.categories} budgets={data.budgets} month={month} monthTitle={monthTitle} />}
             {tab === "Daten" && <DataPage onImported={refresh} onError={setError} onNotice={setNotice} />}
             {tab === "Kategorien" && <CategoryPage categories={data.categories} save={save} busy={busy} onDelete={(id) => void action({ action: "delete-category", id })} onEdit={(category) => setEditing({ type: "category", category })} />}

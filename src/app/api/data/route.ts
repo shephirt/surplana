@@ -127,6 +127,11 @@ export async function POST(request: Request) {
         const { rows } = await pool.query("INSERT INTO transfer_plans(id,name,source_budget_id,target_budget_id,amount_cents,start_month,end_month,interval) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,name,source_budget_id AS \"sourceBudgetId\",target_budget_id AS \"targetBudgetId\",amount_cents::text AS \"amountCents\",interval,start_month AS \"startMonth\",end_month AS \"endMonth\",active", [id, body.name.trim(), body.sourceBudgetId, body.targetBudgetId, amountCents, body.startMonth, body.endMonth || null, interval]);
         return NextResponse.json(rows[0], { status: 201 });
       }
+      case "set-category-house": {
+        if (body.houseType && !isHouseType(body.houseType)) return badRequest("Ungültige Hausart.");
+        const { rows } = await pool.query("UPDATE categories SET house_type=$2 WHERE id=$1 AND kind='EXPENSE' RETURNING id", [body.id, body.houseType || null]);
+        return rows[0] ? NextResponse.json({ ok: true }) : badRequest("Ausgaben-Kategorie nicht gefunden.");
+      }
       case "update-category": {
         const name = String(body.name ?? "").trim();
         if (!name) return badRequest("Bitte einen Kategorienamen eingeben.");
