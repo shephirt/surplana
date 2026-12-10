@@ -73,3 +73,5 @@ svg.lucide,.lucide{flex-shrink:0}
 .recommendation{display:flex;gap:8px;align-items:center;background:#fffaf0;border:1px solid #f3e2bd;border-radius:8px;padding:9px 10px;font-size:11px;color:#8a6a24}
 .recommendation>div{flex:1;display:grid;gap:2px}.recommendation small{font-size:10px;color:#a08a55}
 .house-summary{grid-template-columns:repeat(3,1fr);padding:0 18px 16px;margin-bottom:0}
+@media(max-width:1280px){.management-layout{grid-template-columns:minmax(0,1fr)}.management-side{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:17px;align-items:start}.management-side>.panel{margin:0}}
+@media(max-width:1280px){.table-wrap table{min-width:640px}.table-wrap th,.table-wrap td{padding-left:12px;padding-right:12px}}
