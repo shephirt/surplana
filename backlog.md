@@ -1,10 +1,1 @@
-- [x] New Features
-  - [x] Calculate income ratio between person 1 and 2
-  - [x] Keep track of who paid how much for the house
-    - [x] Include a checkbox in the category maintenance which makes expenses from this category directly visible in the house expense tracker, e.g. loan
-    - [x] have separate lists for the costs of buying the house and renovations for the house
-- [x] Move expenses between into budgets of other persons or the common accounts
-- [x] How much savings do i have to make per month to have a proper reserve for payments with a bigger payment interval, e.g. yearly payments
-- [x] Add capability to maintain a default sharing ratio instead of having 50:50
-- [x] Only need to maintain one ratio and the other is being autocalculated
-- [x] Option to apply the global defined ratio to all items
+- [x] When transferring a budget from personal to common expenses, the default ratio is not applied.
