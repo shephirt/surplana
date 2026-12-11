@@ -1,123 +1,88 @@
 # SurPlana
 
-Self-hosted Finanzplanung für zwei persönliche Budgets und beliebig viele Gemeinschaftskonten. Die App hat bewusst keine Benutzerverwaltung oder Anmeldung.
+SurPlana ist eine selbst gehostete Haushaltsplanung für zwei Personen. Ihr plant Einnahmen und Ausgaben eurer persönlichen Budgets und beliebig vieler Gemeinschaftskonten, seht auf einen Blick, was am Monatsende übrig bleibt, und wisst, wie viel jede Person zu den gemeinsamen Kosten beiträgt.
 
-## Lokal starten
+Eure Daten bleiben auf eurem eigenen Server. Es gibt keine Cloud, keine Registrierung und keine Übertragung an externe Dienste.
 
-Voraussetzungen: Node.js 26 LTS und PostgreSQL 18.
+## Was SurPlana kann
+
+- **Zwei persönliche Budgets und beliebig viele Gemeinschaftskonten** (z. B. Haushalt, Urlaub). Die Namen der Personen lassen sich frei vergeben.
+- **Planpositionen** für Einnahmen und Ausgaben, monatlich, vierteljährlich, halbjährlich, jährlich oder einmalig, mit Kategorien, Unterkategorien und Symbolen. Ausgaben lassen sich als fix oder variabel kennzeichnen.
+- **Gerechte Kostenverteilung:** Für gemeinsame Ausgaben legt ihr ein Verhältnis fest, z. B. 60:40. SurPlana empfiehlt eines nach euren Einkommen. Mit einem Klick werden die Anteile als monatliche Umbuchungen auf die Gemeinschaftskonten übernommen.
+- **Umbuchungen** zwischen allen Budgets, ebenfalls mit Intervall.
+- **Jahresansicht** mit Fälligkeiten, Verlauf und der Rücklage, die ihr monatlich für Quartals-, Halbjahres- und Jahreszahlungen zurücklegen müsst.
+- **Berichte:** Verlauf der letzten 12 Monate, Ausgaben und Einnahmen nach Kategorie, fixe gegen variable Kosten, Aufteilung der Gemeinschaftskosten.
+- **Haus-Tracker:** Wer hat wie viel für Hauskauf und Renovierung bezahlt, getrennt in zwei Listen.
+- **Export und Sicherung:** CSV für Tabellenkalkulationen, JSON-Sicherung zum Wiederherstellen, tägliche automatische Datenbank-Backups.
+
+## Installation
+
+Ihr braucht einen Server (oder einen Rechner) mit [Docker](https://docs.docker.com/get-docker/) und Docker Compose.
+
+**1. Dateien herunterladen**
 
 ```bash
-npm install
-cp .env.example .env   # Datenbank-Zugang für die lokale Entwicklung
+git clone https://github.com/shephirt/surplana.git
+cd surplana
 ```
 
-Danach `npm run dev` aufrufen und `http://localhost:3000` öffnen. Beim App-Start wird das Datenbankschema idempotent aktualisiert; fehlende Startkategorien und Budgets werden angelegt.
-
-## Mit Docker Compose
-
-Die Standard-Konfiguration ist für Produktion und lädt `ghcr.io/shephirt/surplana:latest` aus GitHub Container Registry:
+**2. Konfiguration anlegen**
 
 ```bash
-./scripts/init-env.sh
+cp .env.example .env
+```
+
+Öffnet die Datei `.env` und ersetzt `change-this-password` durch ein eigenes Passwort für die Datenbank. Am einfachsten verwendet ihr nur Buchstaben und Ziffern, zum Beispiel das Ergebnis von:
+
+```bash
+openssl rand -hex 16
+```
+
+Enthält euer Passwort Sonderzeichen wie `$`, setzt es in der `.env` in einfache Anführungszeichen, z. B. `POSTGRES_PASSWORD='abc$def'`.
+
+**3. Starten**
+
+```bash
 docker compose up -d
 ```
 
-Das Skript erzeugt `.env` aus `.env.example` mit einem zufälligen, alphanumerischen Datenbankpasswort (keine Sonderzeichen, kein Quoting nötig). Eine vorhandene `.env` wird nicht überschrieben (`--force` erzwingt es; das Passwort in einem bestehenden Datenbank-Volume ändert sich dadurch nicht).
+Danach ist SurPlana unter **http://localhost:3000** erreichbar. Beim ersten Start legt die App die Datenbank selbst an, mit zwei Personen und ein paar Standardkategorien.
 
-Alle drei Dienste (`app`, `db`, `backup`) lesen dieselbe `.env` per `env_file`. Benutzer, Passwort und Datenbankname werden also nur an einer Stelle gepflegt; nur `PGHOST=db` ist in der Compose-Datei fest verdrahtet. Fehlt das Passwort, bricht Compose mit einer Fehlermeldung ab. Wer eine eigene Compose-Datei nutzt (z. B. mit Reverse-Proxy-Netzwerk), übernimmt `env_file: .env` für alle Dienste und lässt keine einzelnen Variablen abweichen.
+> **Wichtig:** SurPlana hat bewusst keine Anmeldung. Betreibt es nur in eurem privaten Netz oder hinter einem Reverse-Proxy mit Zugriffsschutz, nicht offen im Internet. Der Port ist standardmäßig nur auf dem Rechner selbst erreichbar (`127.0.0.1`).
 
-**Bestehende Installationen:** Falls deine `.env` nur `POSTGRES_PASSWORD` enthält, ergänze `POSTGRES_USER=financeview` und `POSTGRES_DB=financeview`. Diese Werte standen bisher als Standardwerte in der Compose-Datei und stecken weiterhin in deiner Datenbank. Das Passwort in der `.env` muss zum Passwort in der Datenbank passen; zum Ändern: `docker compose exec -T db psql -U "$POSTGRES_USER" -c "ALTER USER ..."`.
+## Erste Schritte
 
-Für lokale Änderungen die Dev-Variante als Compose-Overlay verwenden. Sie baut das App-Image lokal:
+1. **Namen vergeben:** Öffnet eine Person in der Seitenleiste und klickt auf das Stift-Symbol neben dem Namen.
+2. **Kategorien prüfen:** Unter „Kategorien“ könnt ihr die Standardkategorien anpassen, Unterkategorien und Symbole vergeben.
+3. **Positionen anlegen:** Auf der Seite einer Person oder eines Gemeinschaftskontos legt ihr Einnahmen und Ausgaben an. Die Art (Einnahme oder Ausgabe) ergibt sich aus der Kategorie.
+4. **Gemeinschaftskonto anlegen:** Unter „Gemeinschaftskonten“ legt ihr z. B. ein Haushaltskonto an und plant dort gemeinsame Ausgaben.
+5. **Kostenverteilung festlegen:** Dort stellt ihr auch das Standardverhältnis ein. Die Empfehlung nach Einkommen übernehmt ihr mit einem Klick.
+6. **Anteil übernehmen:** Auf der Seite einer Person zeigt ein Kasten ihren Anteil an den Gemeinschaftskosten. „Anteil übernehmen“ legt die dazu passenden Umbuchungen an. Ändern sich Beträge später, drückt ihr den Knopf erneut.
 
-```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
-```
+## Eure Daten sichern
 
-Die App ist unter Port 3000 erreichbar. Das Datenbankschema wird beim App-Start aktualisiert. Für Backups kann das persistente PostgreSQL-Volume mit `pg_dump` gesichert werden.
+- **Automatisch:** Ein eigener Dienst erstellt täglich ein Datenbank-Backup und behält die letzten 14 Tage (einstellbar mit `BACKUP_KEEP_DAYS` in der `.env`).
+- **Manuell:** Im Tab „Daten“ ladet ihr eine JSON-Sicherung herunter und könnt sie später wieder einspielen. Der Import ersetzt alle Daten und läuft in einem Schritt: Bei einem Fehler bleibt alles unverändert.
+- **Alles zurücksetzen:** Ebenfalls im Tab „Daten“. Das löscht alle Eingaben unwiderruflich und erfordert eine Bestätigung. Ladet vorher eine Sicherung herunter.
 
-## Backups und Wiederherstellung
+Wie ihr ein automatisches Backup wiederherstellt, steht in der [Entwickler- und Betriebsdokumentation](DEVELOPMENT.md).
 
-- **Automatisch:** Der Compose-Dienst `backup` erstellt täglich einen `pg_dump` im Volume `financeview_backups`. Aufbewahrung in Tagen über `BACKUP_KEEP_DAYS` in `.env` (Standard 14).
-- **Manuell (JSON):** Im Tab „Daten“ lässt sich eine JSON-Sicherung herunterladen und wieder importieren. Der Import ersetzt alle Daten in einer Transaktion; bei einem Fehler bleibt der Bestand unverändert.
-- **Dump wiederherstellen:**
-
-```bash
-docker compose cp backup:/backups/surplana-<zeitstempel>.dump ./restore.dump
-docker compose exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < restore.dump
-```
-
-Wenn die Installation eine eigene Compose-Datei verwendet (z. B. mit zusätzlichem Reverse-Proxy-Netzwerk), muss der Dienst `backup` dort ebenfalls ergänzt werden.
-
-## Datenbank-Migrationen und Health-Check
-
-Schemaänderungen liegen versioniert in `src/lib/migrations.ts` und werden beim Start einmalig angewendet (Tabelle `schema_migrations`, abgesichert durch ein Advisory-Lock). Neue Migrationen werden nur am Ende der Liste ergänzt. Bestehende Datenbanken werden mit der Baseline-Migration übernommen.
-
-`GET /api/health` prüft die Datenbankverbindung (200 oder 503). Das Image enthält einen Docker-`HEALTHCHECK`, sodass `docker ps` den Zustand `healthy`/`unhealthy` anzeigt.
-
-## Entwicklung
+## Aktualisieren
 
 ```bash
-npm test      # Unit-Tests (Node-Testrunner)
-npx tsc --noEmit && npm run lint
-```
-
-Die GitHub-Action führt Typprüfung, Lint und Tests aus, bevor das Image gebaut und veröffentlicht wird. Dependabot hält npm, Docker und Actions aktuell.
-
-**Upgrade bestehender Installationen:** PostgreSQL 18 ist ein Major-Upgrade zu PostgreSQL 17. Die Daten werden nicht automatisch migriert. Vor dem Aktualisieren der Container ein Backup der alten Datenbank erstellen und nach dem Start von PostgreSQL 18 wiederherstellen. PostgreSQL 18 verwendet ein separates Volume (`financeview_data_v18`); das bisherige Volume bleibt als Rückfallkopie erhalten. Das Backup kann so erstellt werden, solange die alte Installation noch läuft:
-
-```bash
-docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > financeview.dump
-docker compose stop app db
-```
-
-Nach dem Aktualisieren der Dateien PostgreSQL 18 starten und das Backup wiederherstellen:
-
-```bash
-docker compose up -d db
-docker compose exec -T db sh -c 'pg_restore --exit-on-error --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < financeview.dump
-docker compose up -d app
-```
-
-`financeview.dump` erst löschen, nachdem die Daten in der Anwendung geprüft wurden. `docker compose down -v` entfernt das persistente Volume und sollte für dieses Upgrade nicht verwendet werden.
-
-## GitHub und Container-Image
-
-Der Workflow unter `.github/workflows/build-image.yml` baut das Image bei Pull Requests zur Prüfung, veröffentlicht es aber erst bei Pushes auf `main`/`master` und bei Versions-Tags (`v*`). Veröffentlichte Images liegen unter:
-
-```text
-ghcr.io/shephirt/surplana
-```
-
-Auf dem Standard-Branch erhält das Image den Tag `latest`; Branches, Versions-Tags und Commit-SHAs bekommen eigene Tags. Das Image wird für `linux/amd64` gebaut.
-
-Hinweis zur Umbenennung: Das Image heißt jetzt `ghcr.io/shephirt/surplana`. Volumes (`financeview_data_v18`, `financeview_backups`) und die Datenbank-Standardwerte behalten bewusst ihre alten Namen, damit bestehende Daten erhalten bleiben. Bei bestehenden Installationen nur den `image:`-Eintrag in der Compose-Datei anpassen.
-
-Das Produktions-Compose zieht das veröffentlichte Image bei jedem Start. Bei einem privaten GHCR-Paket muss der Host vorher angemeldet sein:
-
-```bash
-docker login ghcr.io
+docker compose pull
 docker compose up -d
 ```
 
-Falls das GHCR-Paket privat ist, muss der Host vorher bei `ghcr.io` angemeldet sein. Für öffentlichen Pull-Zugriff kann die Paket-Sichtbarkeit in den GitHub-Package-Einstellungen auf „public“ gesetzt werden.
+Datenbankänderungen werden beim Start automatisch eingespielt. Eure Daten bleiben erhalten. Sichert vorher sicherheitshalber eine JSON-Datei im Tab „Daten“.
 
-Der Workflow nutzt `GITHUB_TOKEN`; zusätzliche Repository-Secrets sind für das Veröffentlichen in GHCR nicht erforderlich. Er benötigt die Paketberechtigung `packages: write`.
+## Hilfe bei Problemen
 
-Da es keine Anmeldung gibt, sollte die Instanz nur im privaten Netz oder hinter einer Zugriffsbeschränkung des Reverse-Proxys erreichbar sein. Finanzdaten werden nicht an externe Dienste übertragen; die Oberfläche verwendet Systemschriften.
+- **Die Seite lädt nicht:** Prüft mit `docker compose ps`, ob alle drei Dienste laufen. Der Dienst `app` sollte als „healthy“ angezeigt werden.
+- **Die App meldet „Datenbank nicht erreichbar“:** Meist passt das Passwort in der `.env` nicht zu dem der Datenbank. Es wird nur beim allerersten Start gespeichert, eine spätere Änderung genügt nicht. Wie ihr das korrigiert, steht in der [Betriebsdokumentation](DEVELOPMENT.md).
+- **Der Start bricht mit einer Meldung zum Passwort ab:** Die Datei `.env` fehlt oder `POSTGRES_PASSWORD` ist leer.
+- **Das Herunterladen der App schlägt mit „unauthorized“ fehl:** Meldet euch einmal mit `docker login ghcr.io` an.
 
-## Aktueller Funktionsumfang
+## Für Entwickler und Administratoren
 
-- Gemeinschaftskonten anlegen, umbenennen und archivieren
-- Planpositionen für Einnahmen und Ausgaben erfassen
-- Monats-, Quartals-, Halbjahres-, Jahres- und Einmalbeträge
-- Monatsübersicht für beide Personen und jedes Gemeinschaftskonto
-- Umbuchungspläne zwischen Budgets sowie manuelle Ist-Beträge
-- Zentrale Kategorien mit optionaler Unterkategorie
-- Haushaltsübersicht konsolidiert interne Umbuchungen
-- Positionen, Umbuchungen und Kategorien nachträglich bearbeiten
-- Jahresansicht mit Zahlungszeitpunkt oder Monatsdurchschnitt, kumuliertem Verlauf und Fälligkeiten
-- Berichte: Verlauf, Ausgaben/Einnahmen nach Kategorie, Aufteilung der Gemeinschaftskosten
-- CSV-Export, JSON-Sicherung/-Import und automatische Datenbank-Backups
-
-Monatliche Abweichungen einzelner Planpositionen sind noch nicht umgesetzt.
+Lokale Entwicklung, Konfiguration im Detail, Backups wiederherstellen, Datenbankmigrationen und die Build-Pipeline stehen in [DEVELOPMENT.md](DEVELOPMENT.md).

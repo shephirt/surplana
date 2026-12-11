@@ -1,4 +1,4 @@
-# All settings come from one file (.env, created by ./scripts/init-env.sh).
+# All settings come from one file (.env, copied from .env.example).
 # Services only add what is fixed by this compose file (hostnames, volumes).
 x-env: &env
   env_file: .env
@@ -23,7 +23,7 @@ services:
     restart: unless-stopped
     environment:
       # Mandatory check: compose refuses to start without a password.
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./scripts/init-env.sh to create .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Create .env from .env.example and set POSTGRES_PASSWORD (see README)}
     volumes:
       - financeview_data_v18:/var/lib/postgresql
     healthcheck:

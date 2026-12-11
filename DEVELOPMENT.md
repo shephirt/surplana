@@ -1,0 +1,123 @@
+# SurPlana – Entwickler- und Betriebsdokumentation
+
+Diese Datei richtet sich an Entwickler und Administratoren. Die Anleitung für Anwender steht in der [README](README.md).
+
+## Technik im Überblick
+
+- Next.js (App Router, `output: "standalone"`), React, TypeScript
+- PostgreSQL 18, Zugriff über `pg`
+- Quellcode in `src/` (`app/` Oberfläche und API, `lib/` Logik, `tests/` Unit-Tests), Planungsdokumente in `docs/`
+- Container-Image: `ghcr.io/shephirt/surplana`, gebaut für `linux/amd64`
+
+## Lokale Entwicklung
+
+Voraussetzungen: Node.js 26 LTS und eine PostgreSQL-18-Datenbank.
+
+```bash
+npm install
+cp .env.example .env   # Zugangsdaten der lokalen Datenbank eintragen (PGHOST/PGPORT bei Bedarf)
+npm run dev
+```
+
+Die App läuft dann unter `http://localhost:3000`. Beim Start werden die Datenbankmigrationen angewendet und fehlende Standarddaten angelegt.
+
+Alternativ lässt sich der komplette Stack mit lokal gebautem Image starten:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
+### Prüfungen
+
+```bash
+npm test                 # Unit-Tests (Node-Testrunner)
+npx tsc --noEmit         # Typprüfung
+npm run lint             # ESLint
+npm run build            # Produktions-Build
+```
+
+## Konfiguration
+
+Alle drei Compose-Dienste (`app`, `db`, `backup`) lesen dieselbe `.env` per `env_file`. Benutzer, Passwort und Datenbankname werden nur dort gepflegt. In der Compose-Datei ist ausschließlich `PGHOST=db` fest eingetragen, und der `db`-Dienst prüft, dass `POSTGRES_PASSWORD` gesetzt ist. Der Healthcheck nutzt `$POSTGRES_USER` und `$POSTGRES_DB` aus der Umgebung des Containers.
+
+Wer eine eigene Compose-Datei betreibt (z. B. mit Reverse-Proxy-Netzwerk), übernimmt `env_file: .env` für alle Dienste und lässt keine einzelnen Variablen abweichen.
+
+| Variable | Bedeutung |
+|---|---|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Zugang zur Datenbank (für alle Dienste) |
+| `BACKUP_KEEP_DAYS` | Aufbewahrung der täglichen Dumps in Tagen (Standard 14) |
+| `PGHOST`, `PGPORT` | nur für die lokale Entwicklung relevant |
+
+Das Passwort wird von PostgreSQL nur beim ersten Anlegen des Volumes gesetzt. Eine spätere Änderung der `.env` genügt nicht, sie muss in der Datenbank nachgezogen werden:
+
+```bash
+docker compose exec -T db psql -U "$POSTGRES_USER" -c "ALTER USER financeview PASSWORD 'neues-passwort'"
+```
+
+### Namen aus der Zeit vor der Umbenennung
+
+Die App hieß früher FinanceView. Datenbankbenutzer und -name (`financeview`) sowie die Volumes `financeview_data_v18` und `financeview_backups` wurden bewusst beibehalten, damit bestehende Installationen ihre Daten behalten. Nur das Image heißt jetzt `ghcr.io/shephirt/surplana`. Alte JSON-Sicherungen im Format `financeview-backup` lassen sich weiter importieren.
+
+## Datenbank und Migrationen
+
+Schemaänderungen stehen versioniert in `src/lib/migrations.ts` und werden beim Start einmalig angewendet (Tabelle `schema_migrations`, abgesichert durch ein Advisory-Lock).
+
+- Neue Migrationen nur **am Ende** der Liste anhängen, nie bestehende ändern oder umsortieren.
+- Migrationen laufen in einer Transaktion und müssen idempotent sein (`IF NOT EXISTS`).
+- Bestehende Datenbanken ohne `schema_migrations` werden durch die Baseline-Migration übernommen.
+
+`GET /api/health` prüft die Datenbankverbindung (200 oder 503). Das Image hat einen Docker-`HEALTHCHECK`, sodass `docker ps` den Zustand `healthy`/`unhealthy` anzeigt. Schlägt die Datenbankinitialisierung beim Start fehl, bleibt die App erreichbar und versucht es beim nächsten Aufruf erneut.
+
+## Backups und Wiederherstellung
+
+- **Automatisch:** Der Dienst `backup` schreibt täglich einen `pg_dump` (`surplana-<zeitstempel>.dump`) in das Volume `financeview_backups`. Ältere Dumps werden nach `BACKUP_KEEP_DAYS` Tagen gelöscht, auch solche mit dem früheren Präfix `financeview-`.
+- **JSON-Sicherung:** Im Tab „Daten“ der App. Der Import ersetzt alle Daten in einer Transaktion und validiert die Datei vorher. Alte Sicherungen mit der Markierung an Kategorie statt Position werden beim Import umgerechnet.
+- **Dump wiederherstellen:**
+
+```bash
+docker compose cp backup:/backups/surplana-<zeitstempel>.dump ./restore.dump
+docker compose exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < restore.dump
+```
+
+Eigene Compose-Dateien müssen den Dienst `backup` und das Volume `financeview_backups` ebenfalls enthalten.
+
+### Upgrade von PostgreSQL 17 auf 18
+
+Das ist ein Major-Upgrade, die Daten werden nicht automatisch migriert. PostgreSQL 18 nutzt ein eigenes Volume (`financeview_data_v18`), das alte bleibt als Rückfallkopie. Mit laufender alter Installation sichern:
+
+```bash
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > financeview.dump
+docker compose stop app db
+```
+
+Nach dem Aktualisieren der Dateien PostgreSQL 18 starten und einspielen:
+
+```bash
+docker compose up -d db
+docker compose exec -T db sh -c 'pg_restore --exit-on-error --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < financeview.dump
+docker compose up -d app
+```
+
+`financeview.dump` erst löschen, wenn die Daten geprüft sind. `docker compose down -v` entfernt das Volume und darf dafür nicht verwendet werden.
+
+## Build und Veröffentlichung
+
+Der Workflow `.github/workflows/build-image.yml`:
+
+- läuft bei Push und Pull Request nur, wenn relevante Dateien betroffen sind (`src/`, `public/`, `package*.json`, Konfigurationsdateien, `Dockerfile`, der Workflow selbst); reine Dokumentationsänderungen lösen nichts aus,
+- führt zuerst Typprüfung, Lint und Tests aus (`check`), erst danach den Image-Build (`build`),
+- baut bei Pull Requests ohne zu veröffentlichen und veröffentlicht bei Pushes auf `main`/`master` und bei Tags `v*`,
+- vergibt auf dem Standard-Branch den Tag `latest`; Branches, Tags und Commit-SHAs erhalten eigene Tags,
+- nutzt `GITHUB_TOKEN` mit der Berechtigung `packages: write`; weitere Secrets sind nicht nötig.
+
+Dependabot (`.github/dependabot.yml`) prüft monatlich npm, Docker und GitHub Actions. Größere TypeScript-Sprünge sind ausgeschlossen, solange `typescript-eslint` sie nicht unterstützt.
+
+Ist das GHCR-Paket privat, muss sich der Host vor dem Pull anmelden (`docker login ghcr.io`). Für öffentlichen Zugriff die Paket-Sichtbarkeit in den GitHub-Einstellungen auf „public“ stellen.
+
+## Sicherheit und Datenschutz
+
+Die App hat bewusst keine Benutzerverwaltung. Sie darf nur im privaten Netz oder hinter einem Reverse-Proxy mit Zugriffsschutz laufen; der Port ist in der Compose-Datei an `127.0.0.1` gebunden. Finanzdaten werden nicht an externe Dienste übertragen, die Oberfläche verwendet Systemschriften.
+
+## Noch nicht umgesetzt
+
+Monatliche Abweichungen einzelner Planpositionen.
