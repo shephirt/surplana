@@ -19,20 +19,19 @@ Eure Daten bleiben auf eurem eigenen Server. Es gibt keine Cloud, keine Registri
 
 Ihr braucht einen Server (oder einen Rechner) mit [Docker](https://docs.docker.com/get-docker/) und Docker Compose.
 
-**1. Dateien herunterladen**
+**1. Ordner anlegen und die zwei Dateien herunterladen**
 
 ```bash
-git clone https://github.com/shephirt/surplana.git
-cd surplana
+mkdir surplana && cd surplana
+curl -fsSLO https://raw.githubusercontent.com/shephirt/surplana/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/shephirt/surplana/main/.env.example -o .env
 ```
 
-**2. Konfiguration anlegen**
+Mehr braucht ihr nicht: Die App selbst wird beim Start als fertiges Image geladen. Ohne `curl` könnt ihr die beiden Dateien auch [im Repository](https://github.com/shephirt/surplana) öffnen und von Hand speichern. Die zweite Datei muss dabei `.env` heißen.
 
-```bash
-cp .env.example .env
-```
+**2. Passwort festlegen**
 
-Öffnet die Datei `.env` und ersetzt `change-this-password` durch ein eigenes Passwort für die Datenbank. Am einfachsten verwendet ihr nur Buchstaben und Ziffern, zum Beispiel das Ergebnis von:
+Öffnet die Datei `.env` (sie ist als versteckte Datei evtl. nicht sichtbar; z. B. `nano .env`) und ersetzt `change-this-password` durch ein eigenes Passwort für die Datenbank. Am einfachsten verwendet ihr nur Buchstaben und Ziffern, zum Beispiel das Ergebnis von:
 
 ```bash
 openssl rand -hex 16
