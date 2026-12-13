@@ -1,1 +1,0 @@
-- [x] When transferring a budget from personal to common expenses, the default ratio is not applied.
