@@ -4,6 +4,8 @@ Alle nennenswerten Änderungen an SurPlana. Das Format folgt [Keep a Changelog](
 
 ## [Unveröffentlicht]
 
+## [0.3.0] – 2026-12-14
+
 ### Neu
 - **Variable Schätzungen werden verteilt:** Variable Ausgaben mit Intervall über einem Monat (z. B. ein Urlaubsbudget von 3.000 € im Jahr) erscheinen in der Jahresansicht nicht mehr als Einzelbetrag in einem Monat, sondern gleichmäßig über die Monate verteilt. Feste Zahlungen bleiben im Fälligkeitsmonat.
 - **Dafür ansparen:** Bei solchen variablen Positionen gibt es ein Häkchen. Nur wenn es gesetzt ist, erscheint die Position in der monatlichen Rücklage.
