@@ -142,6 +142,8 @@ Ist das GHCR-Paket privat, muss sich der Host vor dem Pull anmelden (`docker log
 
 Die Version steht in `package.json` ([Semantic Versioning](https://semver.org/lang/de/)) und wird beim Build in die App eingebettet. Sie erscheint in der Seitenleiste und im Seitenfuß, zusammen mit einem Link zum Repository.
 
+**Changelog:** Änderungen werden fortlaufend in `CHANGELOG.md` unter `## [Unveröffentlicht]` gesammelt (Neu, Verbessert, Behoben, Hinweise zum Update). `npm version` benennt den Abschnitt automatisch in die neue Version mit Datum um und legt einen neuen leeren an; ist der Abschnitt leer, bricht es ab.
+
 **Release erstellen**
 
 ```bash
@@ -149,7 +151,7 @@ npm version minor        # oder patch / major: erhöht package.json, committet u
 git push --follow-tags
 ```
 
-Der Tag-Push startet den Workflow: Er prüft, dass der Tag zur Version in `package.json` passt, führt alle Prüfungen aus, veröffentlicht das Image (Tags `latest`, `X.Y.Z`, `X.Y` und `vX.Y.Z`) und legt ein GitHub-Release mit automatisch erzeugten Release Notes an.
+Der Tag-Push startet den Workflow: Er prüft, dass der Tag zur Version in `package.json` passt, führt alle Prüfungen aus, veröffentlicht das Image (Tags `latest`, `X.Y.Z`, `X.Y` und `vX.Y.Z`) und legt ein GitHub-Release an. Der Text stammt aus `CHANGELOG.md`; fehlt der Eintrag der Version, schlägt der Lauf früh fehl.
 
 **Update-Prüfung:** Der Server fragt höchstens alle 6 Stunden die GitHub-API nach dem neuesten Release (`/api/version`). Ist es neuer als die laufende Version, zeigt die App einen Hinweis mit Link zu den Release Notes. Der Browser kontaktiert GitHub dabei nie. Mit `UPDATE_CHECK=false` in der `.env` ist die Prüfung abgeschaltet. Gibt es noch kein Release oder ist GitHub nicht erreichbar, bleibt der Hinweis einfach aus.
 

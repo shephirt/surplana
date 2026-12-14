@@ -11,6 +11,7 @@ on:
       - "src/**"
       - "fixtures/**"
       - "scripts/**"
+      - "CHANGELOG.md"
       - "public/**"
       - "package.json"
       - "package-lock.json"
@@ -69,6 +70,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           [ "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME passt nicht zur Version in package.json" >&2; exit 1; }
+      - name: CHANGELOG.md has an entry for this version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node --no-warnings --experimental-strip-types scripts/changelog.ts extract "${GITHUB_REF_NAME#v}" > /dev/null
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run lint
@@ -130,7 +134,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Create GitHub release
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Create GitHub release from CHANGELOG.md
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          node --no-warnings --experimental-strip-types scripts/changelog.ts extract "$version" > notes.md
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file notes.md

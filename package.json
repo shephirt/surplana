@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "test": "node --experimental-strip-types --test src/tests/*.test.ts",
     "demo:build": "node --no-warnings --experimental-strip-types scripts/demo.ts build",
-    "demo:load": "node --no-warnings --experimental-strip-types --env-file-if-exists=.env scripts/demo.ts load"
+    "demo:load": "node --no-warnings --experimental-strip-types --env-file-if-exists=.env scripts/demo.ts load",
+    "version": "node --no-warnings --experimental-strip-types scripts/changelog.ts release && git add CHANGELOG.md"
   },
   "dependencies": {
     "lucide-react": "^1.88.0",

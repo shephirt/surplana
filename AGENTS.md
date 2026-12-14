@@ -17,6 +17,8 @@ Self-hosted Haushaltsplanung (Next.js, PostgreSQL). Sprache der Oberfläche und 
 
 ## Versionierung und Demodaten-Aktualität
 
+- **Changelog:** Jede für Anwender sichtbare Änderung (neu, verbessert, behoben, Hinweise zum Update) bekommt in demselben Commit einen deutschen Eintrag unter `## [Unveröffentlicht]` in `CHANGELOG.md`, in Anwendersprache statt Commit-Jargon. `npm version` verschiebt ihn unter die neue Version, der Workflow übernimmt ihn als Release-Text. Rein interne Änderungen (Tests, CI, Refactoring) gehören nicht hinein.
+
 - Version steht in `package.json` (SemVer), Release per `npm version <patch|minor|major>` und `git push --follow-tags`. Nicht selbst Tags setzen oder Releases erstellen, ohne dass der Nutzer es verlangt.
 - `fixtures/demo.json` muss aktuell sein: Nach jeder Änderung an Vorlage, Migrationen, `backup.ts` oder Datenmodell `npm run demo:build` ausführen und committen. Vor jedem Commit prüfen, ob `baseMonth` dem aktuellen Monat entspricht; wenn nicht, neu bauen. Der Workflow `demo-refresh.yml` zieht die Datei zusätzlich monatlich nach, der Test in `demo.test.ts` schlägt bei Abweichung fehl.
 
