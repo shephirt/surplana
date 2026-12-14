@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import YearView from "./components/YearView";
 import Reports from "./components/Reports";
 import DataPage from "./components/DataPage";
+import VersionInfo from "./components/VersionInfo";
 import ReserveCard from "./components/ReserveCard";
 import HouseView from "./components/HouseView";
 import SplitSettings from "./components/SplitSettings";
@@ -157,7 +158,7 @@ export default function Home() {
         <div className="brand"><div className="brand-mark"><Wallet size={16} /></div><div><strong>SurPlana</strong><span>Haushaltsplanung</span></div></div>
         <div className="nav-caption">MENÜ</div>
         <nav>{nav.map((item) => { const Icon = navIcon(item.key, false); return <button key={item.key} className={`nav-item ${tab === item.key ? "selected" : ""}`} onClick={() => setTab(item.key)}><span className="nav-icon"><Icon size={17} /></span>{item.label}</button>; })}</nav>
-        <div className="sidebar-bottom"><span className={`status-dot ${online ? "" : "offline"}`} /> {online ? "Datenbank verbunden" : "Keine Verbindung"}</div>
+        <div className="sidebar-bottom"><span className={`status-dot ${online ? "" : "offline"}`} /> {online ? "Datenbank verbunden" : "Keine Verbindung"}<VersionInfo variant="sidebar" /></div>
       </aside>
 
       <section className="main-area">
@@ -211,7 +212,7 @@ export default function Home() {
             : editing.type === "person" ? <form key={editing.budget.id} onSubmit={(event) => void save(event, "rename-budget", { id: editing.budget.id }).then((ok) => { if (ok) setEditing(null); })}><label>Name<input name="name" defaultValue={editing.budget.name} required autoFocus /></label><small className="hint">Der Name wird in der gesamten App verwendet.</small><button className="primary-button" disabled={busy}><Save size={14} /> Speichern</button></form>
             : editing.type === "plan" ? <PlanForm key={editing.plan.id} initial={editing.plan} budgets={data.budgets.filter((b) => (b.active && !b.archived) || b.id === editing.plan.budgetId)} categories={data.categories} month={month} save={save} busy={busy} p1Name={p1Name} p2Name={p2Name} defaultShare={data.settings.defaultSharePerson1Percent} onSaved={() => setEditing(null)} /> : <TransferForm key={editing.transfer.id} initial={editing.transfer} budgets={activeBudgets} month={month} save={save} busy={busy} onSaved={() => setEditing(null)} />}
           </div></div>}
-          <footer className="footer"><span>SurPlana · Private Finanzplanung</span><span>Alle Beträge in Euro · Europe/Berlin</span></footer>
+          <footer className="footer"><VersionInfo variant="footer" /><span>Alle Beträge in Euro · Europe/Berlin</span></footer>
         </div>
       </section>
     </main>

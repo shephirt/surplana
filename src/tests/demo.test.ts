@@ -55,3 +55,10 @@ test("demo data covers the interesting edge cases", () => {
 test("committed fixtures/demo.json is a valid backup", () => {
   assert.equal(validateBackup(read("demo.json")), null);
 });
+
+test("committed demo.json is up to date with the template", () => {
+  const committed = read("demo.json");
+  assert.match(committed.baseMonth, /^\d{4}-\d{2}$/);
+  const strip = (v: Record<string, unknown>) => JSON.stringify({ ...v, exportedAt: null });
+  assert.equal(strip(committed), strip(buildDemo(template, committed.baseMonth)), "Demodaten veraltet: bitte `npm run demo:build` ausführen und fixtures/demo.json committen.");
+});

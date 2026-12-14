@@ -72,6 +72,8 @@ Wie ihr ein automatisches Backup wiederherstellt, steht in der [Entwickler- und 
 
 ## Aktualisieren
 
+Die aktuelle Version steht unten auf jeder Seite, mit Link zum Projekt auf GitHub. Gibt es eine neuere Version, weist die App darauf hin. Dafür fragt der Server gelegentlich bei GitHub nach der neuesten Version (ohne eure Daten zu übertragen). Wer das nicht möchte, trägt `UPDATE_CHECK=false` in die `.env` ein.
+
 ```bash
 docker compose pull
 docker compose up -d

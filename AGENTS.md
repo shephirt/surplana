@@ -15,6 +15,11 @@ Self-hosted Haushaltsplanung (Next.js, PostgreSQL). Sprache der Oberfläche und 
 
 `npx tsc --noEmit`, `npm run lint`, `npm test`, bei größeren Änderungen `npm run build`. Oberfläche im Browser prüfen (Playwright gegen `next dev`, Demodaten geladen), auch mobil bei 390 px und tablet bei 1024–1280 px. Nach dem Push den CI-Lauf mit `gh run list` prüfen.
 
+## Versionierung und Demodaten-Aktualität
+
+- Version steht in `package.json` (SemVer), Release per `npm version <patch|minor|major>` und `git push --follow-tags`. Nicht selbst Tags setzen oder Releases erstellen, ohne dass der Nutzer es verlangt.
+- `fixtures/demo.json` muss aktuell sein: Nach jeder Änderung an Vorlage, Migrationen, `backup.ts` oder Datenmodell `npm run demo:build` ausführen und committen. Vor jedem Commit prüfen, ob `baseMonth` dem aktuellen Monat entspricht; wenn nicht, neu bauen. Der Workflow `demo-refresh.yml` zieht die Datei zusätzlich monatlich nach, der Test in `demo.test.ts` schlägt bei Abweichung fehl.
+
 ## Datenbank und Daten
 
 - Migrationen nur am Ende von `src/lib/migrations.ts` anhängen, nie ändern oder umsortieren; sie müssen idempotent sein.

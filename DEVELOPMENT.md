@@ -61,6 +61,7 @@ Wer eine eigene Compose-Datei betreibt (z. B. mit Reverse-Proxy-Netzwerk), über
 |---|---|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Zugang zur Datenbank (für alle Dienste) |
 | `BACKUP_KEEP_DAYS` | Aufbewahrung der täglichen Dumps in Tagen (Standard 14) |
+| `UPDATE_CHECK` | `false` schaltet die Prüfung auf neue Versionen ab |
 | `PGHOST`, `PGPORT` | nur für die lokale Entwicklung relevant |
 
 Das Passwort wird von PostgreSQL nur beim ersten Anlegen des Volumes gesetzt. Eine spätere Änderung der `.env` genügt nicht, sie muss in der Datenbank nachgezogen werden:
@@ -129,10 +130,29 @@ Dependabot (`.github/dependabot.yml`) prüft monatlich npm, Docker und GitHub Ac
 
 Ist das GHCR-Paket privat, muss sich der Host vor dem Pull anmelden (`docker login ghcr.io`). Für öffentlichen Zugriff die Paket-Sichtbarkeit in den GitHub-Einstellungen auf „public“ stellen.
 
+## Versionierung und Releases
+
+Die Version steht in `package.json` ([Semantic Versioning](https://semver.org/lang/de/)) und wird beim Build in die App eingebettet. Sie erscheint in der Seitenleiste und im Seitenfuß, zusammen mit einem Link zum Repository.
+
+**Release erstellen**
+
+```bash
+npm version minor        # oder patch / major: erhöht package.json, committet und setzt den Tag vX.Y.Z
+git push --follow-tags
+```
+
+Der Tag-Push startet den Workflow: Er prüft, dass der Tag zur Version in `package.json` passt, führt alle Prüfungen aus, veröffentlicht das Image (Tags `X.Y.Z`, `X.Y` und `vX.Y.Z`; `latest` zeigt weiter auf `main`) und legt ein GitHub-Release mit automatisch erzeugten Release Notes an.
+
+**Update-Prüfung:** Der Server fragt höchstens alle 6 Stunden die GitHub-API nach dem neuesten Release (`/api/version`). Ist es neuer als die laufende Version, zeigt die App einen Hinweis mit Link zu den Release Notes. Der Browser kontaktiert GitHub dabei nie. Mit `UPDATE_CHECK=false` in der `.env` ist die Prüfung abgeschaltet. Gibt es noch kein Release oder ist GitHub nicht erreichbar, bleibt der Hinweis einfach aus.
+
 ## Sicherheit und Datenschutz
 
-Die App hat bewusst keine Benutzerverwaltung. Sie darf nur im privaten Netz oder hinter einem Reverse-Proxy mit Zugriffsschutz laufen; der Port ist in der Compose-Datei an `127.0.0.1` gebunden. Finanzdaten werden nicht an externe Dienste übertragen, die Oberfläche verwendet Systemschriften.
+Die App hat bewusst keine Benutzerverwaltung. Sie darf nur im privaten Netz oder hinter einem Reverse-Proxy mit Zugriffsschutz laufen; der Port ist in der Compose-Datei an `127.0.0.1` gebunden. Finanzdaten werden nicht an externe Dienste übertragen, die Oberfläche verwendet Systemschriften. Einzige externe Anfrage ist die optionale Update-Prüfung (siehe oben), die keine Nutzerdaten enthält.
 
 ## Noch nicht umgesetzt
 
 Monatliche Abweichungen einzelner Planpositionen.
+
+## Demodaten automatisch aktuell halten
+
+`fixtures/demo.json` enthält ihren Basismonat (`baseMonth`). Der Workflow `demo-refresh.yml` erzeugt sie am Monatsersten neu und committet sie bei Änderungen. Ein Test schlägt fehl, wenn die Datei nicht zur Vorlage passt; dann `npm run demo:build` ausführen.
