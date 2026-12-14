@@ -130,6 +130,14 @@ Dependabot (`.github/dependabot.yml`) prüft monatlich npm, Docker und GitHub Ac
 
 Ist das GHCR-Paket privat, muss sich der Host vor dem Pull anmelden (`docker login ghcr.io`). Für öffentlichen Zugriff die Paket-Sichtbarkeit in den GitHub-Einstellungen auf „public“ stellen.
 
+## Aufräumen (Workflow `cleanup.yml`)
+
+- **Branches:** GitHub löscht gemergte PR-Branches automatisch (Repository-Einstellung).
+- **Build-Cache:** Der Image-Build nutzt `mode=min`; beim Schließen eines Pull Requests werden dessen Caches gelöscht.
+- **Container-Images:** Wöchentlich werden Entwicklungs-Images (`sha-…`, `main`, ohne Tag) gelöscht, die älter als 30 Tage sind und nicht zu den neuesten 10 gehören. Release-Tags (`X.Y.Z`, `X.Y`, `vX.Y.Z`, `latest`) bleiben immer erhalten.
+- **Workflow-Läufe:** Läufe älter als 30 Tage werden gelöscht, die neuesten 10 bleiben.
+- **Testlauf:** Zeitgesteuert wird nur aufgelistet. Zum echten Löschen die Repository-Variable `CLEANUP_DELETE=true` setzen (`gh variable set CLEANUP_DELETE --body true`) oder den Workflow manuell mit `delete=true` starten.
+
 ## Versionierung und Releases
 
 Die Version steht in `package.json` ([Semantic Versioning](https://semver.org/lang/de/)) und wird beim Build in die App eingebettet. Sie erscheint in der Seitenleiste und im Seitenfuß, zusammen mit einem Link zum Repository.

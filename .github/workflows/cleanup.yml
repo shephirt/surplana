@@ -1,0 +1,84 @@
+name: Cleanup
+
+on:
+  schedule:
+    - cron: "30 3 * * 0" # weekly, Sunday
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      delete:
+        description: "Actually delete (otherwise only list what would be deleted)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+  actions: write
+
+env:
+  KEEP_IMAGES: 10     # newest untagged-by-release images to keep
+  IMAGE_MIN_AGE_DAYS: 30
+  RUN_MIN_AGE_DAYS: 30
+  KEEP_RUNS: 10
+
+jobs:
+  pr-cache:
+    # Caches of a closed pull request are never used again.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --ref "refs/pull/${{ github.event.pull_request.number }}/merge" --json id --jq '.[].id' \
+            | xargs -r -n1 gh cache delete --repo "$GITHUB_REPOSITORY"
+
+  images:
+    # Deletes old development images (sha-*/main/untagged). Release tags (X.Y.Z, X.Y, vX.Y.Z, latest) are never deleted.
+    # Scheduled runs only list unless the repository variable CLEANUP_DELETE is "true".
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DELETE: ${{ (github.event_name == 'workflow_dispatch' && inputs.delete) || vars.CLEANUP_DELETE == 'true' }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER}"; name="${GITHUB_REPOSITORY#*/}"
+          cutoff=$(date -u -d "-${IMAGE_MIN_AGE_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)
+          base="/users/$owner/packages/container/$name/versions"
+          gh api --paginate "$base?per_page=100" > all.json
+          jq -s 'add' all.json > versions.json 2>/dev/null || cp all.json versions.json
+          # newest first; protected = any tag that is a release tag or latest
+          jq -r --arg cutoff "$cutoff" --argjson keep "$KEEP_IMAGES" '
+            sort_by(.created_at) | reverse
+            | map(select(((.metadata.container.tags // []) | any(test("^(v?[0-9]+\\.[0-9]+(\\.[0-9]+)?|latest)$"))) | not))
+            | .[$keep:]
+            | map(select(.created_at < $cutoff))
+            | .[] | "\(.id)\t\(.created_at)\t\((.metadata.container.tags // []) | join(","))"' versions.json > delete.tsv
+          echo "Total versions: $(jq length versions.json); candidates for deletion: $(wc -l < delete.tsv)"
+          cat delete.tsv
+          if [ "$DELETE" = "true" ]; then
+            cut -f1 delete.tsv | while read -r id; do gh api -X DELETE "$base/$id" && echo "deleted $id"; done
+          else
+            echo "Dry run: nothing deleted (set repository variable CLEANUP_DELETE=true or run manually with delete=true)."
+          fi
+
+  runs:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DELETE: ${{ (github.event_name == 'workflow_dispatch' && inputs.delete) || vars.CLEANUP_DELETE == 'true' }}
+        run: |
+          cutoff=$(date -u -d "-${RUN_MIN_AGE_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --jq '.workflow_runs[]|[.id,.created_at,.status]|@tsv' \
+            | sort -k2 -r | tail -n +"$((KEEP_RUNS + 1))" | awk -v c="$cutoff" -F'\t' '$2 < c && $3 == "completed" {print $1}' > runs.txt
+          echo "Old runs: $(wc -l < runs.txt)"
+          if [ "$DELETE" = "true" ]; then
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id" >/dev/null && echo "deleted $id"; done < runs.txt
+          else
+            echo "Dry run: nothing deleted."
+          fi
