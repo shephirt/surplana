@@ -107,14 +107,15 @@ export default function Home() {
   const transfers = data.transfers.filter(transferApplies);
 
   const numbers = useMemo(() => {
-    const byBudget = new Map<string, { income: number; expense: number; incoming: number; outgoing: number; sharedExpenseShare: number }>();
-    for (const budget of activeBudgets) byBudget.set(budget.id, { income: 0, expense: 0, incoming: 0, outgoing: 0, sharedExpenseShare: 0 });
+    const byBudget = new Map<string, { income: number; expense: number; incoming: number; outgoing: number; sharedExpenseShare: number; fixed: number; variable: number; unset: number }>();
+    for (const budget of activeBudgets) byBudget.set(budget.id, { income: 0, expense: 0, incoming: 0, outgoing: 0, sharedExpenseShare: 0, fixed: 0, variable: 0, unset: 0 });
     for (const plan of plans) {
       if (plan.interval === "ONCE" && plan.startMonth !== month) continue;
       const entry = byBudget.get(plan.budgetId);
       if (entry) {
         const amount = monthlyCents(plan);
         entry[plan.kind === "INCOME" ? "income" : "expense"] += amount;
+        if (plan.kind === "EXPENSE") entry[plan.costType === "FIXED" ? "fixed" : plan.costType === "VARIABLE" ? "variable" : "unset"] += amount;
         if (plan.kind === "EXPENSE" && data.budgets.find((budget) => budget.id === plan.budgetId)?.kind === "SHARED") {
           const firstShare = Math.round(amount * plan.sharePerson1Percent / 100);
           if (personal[0]) byBudget.get(personal[0].id)!.sharedExpenseShare += firstShare;
@@ -133,13 +134,13 @@ export default function Home() {
   }, [activeBudgets, personal, plans, transfers, data.budgets, month]);
 
   const budgetMetrics = (budget: Budget) => {
-    const item = numbers.get(budget.id) ?? { income: 0, expense: 0, incoming: 0, outgoing: 0, sharedExpenseShare: 0 };
+    const item = numbers.get(budget.id) ?? { income: 0, expense: 0, incoming: 0, outgoing: 0, sharedExpenseShare: 0, fixed: 0, variable: 0, unset: 0 };
     return { ...item, net: item.income - item.expense + item.incoming - item.outgoing };
   };
   const household = activeBudgets.reduce((sum, budget) => {
     const m = budgetMetrics(budget);
-    return { income: sum.income + m.income, expense: sum.expense + m.expense, net: sum.net + m.income - m.expense };
-  }, { income: 0, expense: 0, net: 0 });
+    return { income: sum.income + m.income, expense: sum.expense + m.expense, net: sum.net + m.income - m.expense, fixed: sum.fixed + m.fixed, variable: sum.variable + m.variable, unset: sum.unset + m.unset };
+  }, { income: 0, expense: 0, net: 0, fixed: 0, variable: 0, unset: 0 });
   const sharedNet = shared.reduce((sum, budget) => sum + budgetMetrics(budget).net, 0);
 
   const monthTitle = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "Europe/Berlin" }).format(new Date(`${month}-01T12:00:00+01:00`));
@@ -169,7 +170,7 @@ export default function Home() {
               <div className="summary-grid">
                 <article className="summary-card total-card"><div className="card-top"><span>Haushaltsüberschuss</span><span className="card-icon purple"><TrendingUp size={15} /></span></div><strong>{eur(household.net)}</strong><small>Geplante Einnahmen minus Ausgaben</small><div className="mini-progress"><span style={{ width: `${household.income ? Math.min(100, Math.max(4, household.net / household.income * 100)) : 0}%` }} /></div></article>
                 <article className="summary-card"><div className="card-top"><span>Einnahmen gesamt</span><span className="card-icon green"><ArrowDownLeft size={15} /></span></div><strong>{eur(household.income)}</strong><small>Alle Budgets · {monthTitle}</small><div className="card-foot positive"><TrendingUp size={12} /> Geplant</div></article>
-                <article className="summary-card"><div className="card-top"><span>Ausgaben gesamt</span><span className="card-icon orange"><ArrowUpRight size={15} /></span></div><strong>{eur(household.expense)}</strong><small>Persönlich und gemeinschaftlich</small><div className="card-foot neutral">Inkl. periodischer Monatswerte</div></article>
+                <article className="summary-card"><div className="card-top"><span>Ausgaben gesamt</span><span className="card-icon orange"><ArrowUpRight size={15} /></span></div><strong>{eur(household.expense)}</strong><small>Persönlich und gemeinschaftlich</small><CostSplit fixed={household.fixed} variable={household.variable} unset={household.unset} /><div className="card-foot neutral">Inkl. periodischer Monatswerte</div></article>
                 <article className="summary-card"><div className="card-top"><span>Gemeinschaftsbudget</span><span className="card-icon blue"><Landmark size={15} /></span></div><strong className={sharedNet < 0 ? "negative" : ""}>{eur(sharedNet)}</strong><small>{shared.length} {shared.length === 1 ? "Gemeinschaftskonto" : "Gemeinschaftskonten"}</small><div className={`card-foot ${sharedNet < 0 ? "negative" : "positive"}`}>{sharedNet < 0 ? <><AlertTriangle size={12} /> Finanzierungslücke</> : <><CircleCheck size={12} /> Finanzierung gedeckt</>}</div></article>
               </div>
               <div className="section-title"><div><h2>Budgets im Überblick</h2><p>Monatliche Planung und verfügbare Beträge</p></div><button className="text-button" onClick={() => setTab("Gemeinschaftskonten")}>Konten verwalten <ArrowRight size={14} /></button></div>
@@ -220,7 +221,22 @@ function CostBadge({ plan }: { plan: Plan }) {
   return <span className={`cost-badge cost-${plan.costType.toLowerCase()}`}>{plan.costType === "FIXED" ? "Fix" : "Variabel"}</span>;
 }
 
-function BudgetCard({ budget, metrics, shared = false }: { budget: Budget; metrics: { income: number; expense: number; incoming: number; outgoing: number; sharedExpenseShare: number; net: number }; shared?: boolean }) {
+function CostSplit({ fixed, variable, unset, extra, compact = false }: { fixed: number; variable: number; unset: number; extra?: { label: string; value: number }; compact?: boolean }) {
+  const total = fixed + variable + unset + (extra?.value ?? 0);
+  if (total <= 0) return null;
+  const pct = (value: number) => `${Math.round(value / total * 100)} %`;
+  return <div className={`cost-split ${compact ? "compact" : ""}`} aria-label="Aufteilung nach Kostenart">
+    <div className="cost-mini-bar" aria-hidden="true"><span className="cost-bar-fixed" style={{ width: `${fixed / total * 100}%` }} /><span className="cost-bar-variable" style={{ width: `${variable / total * 100}%` }} /><span className="cost-bar-extra" style={{ width: `${(extra?.value ?? 0) / total * 100}%` }} /><span className="cost-bar-unset" style={{ width: `${unset / total * 100}%` }} /></div>
+    <ul>
+      <li><i className="cost-bar-fixed" />Fix <b>{eur(fixed)}</b> <small>{pct(fixed)}</small></li>
+      <li><i className="cost-bar-variable" />Variabel <b>{eur(variable)}</b> <small>{pct(variable)}</small></li>
+      {extra && <li><i className="cost-bar-extra" />{extra.label} <b>{eur(extra.value)}</b> <small>{pct(extra.value)}</small></li>}
+      {unset > 0 && <li><i className="cost-bar-unset" />Ohne Zuordnung <b>{eur(unset)}</b> <small>{pct(unset)}</small></li>}
+    </ul>
+  </div>;
+}
+
+function BudgetCard({ budget, metrics, shared = false }: { budget: Budget; metrics: { income: number; expense: number; incoming: number; outgoing: number; sharedExpenseShare: number; fixed: number; variable: number; unset: number; net: number }; shared?: boolean }) {
   const incoming = metrics.income + metrics.incoming;
   const outgoings = metrics.expense + metrics.outgoing;
   const progress = incoming ? Math.min(100, (outgoings / incoming) * 100) : 0;
@@ -229,16 +245,17 @@ function BudgetCard({ budget, metrics, shared = false }: { budget: Budget; metri
     <div className="budget-balance"><span>{shared ? "Kontoplan" : "Verfügbarer Betrag"}</span><strong className={metrics.net < 0 ? "negative" : ""}>{eur(metrics.net)}</strong></div>
     <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
     <div className="budget-stats"><span><i className="legend-income" />Einnahmen <b>{eur(incoming)}</b></span><span><i className="legend-expense" />Ausgaben <b>{eur(outgoings)}</b></span></div>
+    <CostSplit fixed={metrics.fixed} variable={metrics.variable} unset={metrics.unset} extra={metrics.outgoing > 0 ? { label: "Umbuchungen", value: metrics.outgoing } : undefined} compact />
     {!shared && metrics.sharedExpenseShare > 0 && <div className="budget-stats transfer-stats"><span>Gemeinschaftsanteil <b>{eur(metrics.sharedExpenseShare)}</b></span></div>}
     {(metrics.incoming || metrics.outgoing) ? <div className="budget-stats transfer-stats"><span>Eingang <b>{eur(metrics.incoming)}</b></span><span>Ausgang <b>{eur(metrics.outgoing)}</b></span></div> : null}
   </article>;
 }
 
-function BudgetDetail({ defaultShare, budget, budgets, transfers, shareOps, onAcceptShare, budgetName, p1Name, p2Name, onEditTransfer, onDeleteTransfer, plans, metrics, categories, save, busy, month, onDelete, onEdit }: { defaultShare: number; budget: Budget; budgets: Budget[]; transfers: Transfer[]; shareOps: { ops: ShareOp[]; total: number; pending: number }; onAcceptShare: () => void; budgetName: (id: string) => string; p1Name: string; p2Name: string; onEditTransfer: (transfer: Transfer) => void; onDeleteTransfer: (transfer: Transfer) => void; plans: Plan[]; metrics: { income: number; expense: number; incoming: number; outgoing: number; sharedExpenseShare: number; net: number }; categories: Category[]; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<boolean>; busy: boolean; month: string; onDelete: (id: string) => void; onEdit: (plan: Plan) => void }) {
+function BudgetDetail({ defaultShare, budget, budgets, transfers, shareOps, onAcceptShare, budgetName, p1Name, p2Name, onEditTransfer, onDeleteTransfer, plans, metrics, categories, save, busy, month, onDelete, onEdit }: { defaultShare: number; budget: Budget; budgets: Budget[]; transfers: Transfer[]; shareOps: { ops: ShareOp[]; total: number; pending: number }; onAcceptShare: () => void; budgetName: (id: string) => string; p1Name: string; p2Name: string; onEditTransfer: (transfer: Transfer) => void; onDeleteTransfer: (transfer: Transfer) => void; plans: Plan[]; metrics: { income: number; expense: number; incoming: number; outgoing: number; sharedExpenseShare: number; fixed: number; variable: number; unset: number; net: number }; categories: Category[]; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<boolean>; busy: boolean; month: string; onDelete: (id: string) => void; onEdit: (plan: Plan) => void }) {
   return <>
     <div className="summary-grid detail-summary">
       <article className="summary-card"><div className="card-top"><span>Einnahmen</span><span className="card-icon green"><ArrowDownLeft size={15} /></span></div><strong>{eur(metrics.income)}</strong><small>Monatswerte</small></article>
-      <article className="summary-card"><div className="card-top"><span>Ausgaben</span><span className="card-icon orange"><ArrowUpRight size={15} /></span></div><strong>{eur(metrics.expense)}</strong><small>Persönliche Planpositionen</small></article>
+      <article className="summary-card"><div className="card-top"><span>Ausgaben</span><span className="card-icon orange"><ArrowUpRight size={15} /></span></div><strong>{eur(metrics.expense)}</strong><small>Persönliche Planpositionen</small><CostSplit fixed={metrics.fixed} variable={metrics.variable} unset={metrics.unset} /></article>
       <article className="summary-card"><div className="card-top"><span>Umbuchungen (netto)</span><span className="card-icon blue"><ArrowLeftRight size={15} /></span></div><strong className={metrics.incoming - metrics.outgoing < 0 ? "negative" : ""}>{eur(metrics.incoming - metrics.outgoing)}</strong><small>Eingang {eur(metrics.incoming)} · Ausgang {eur(metrics.outgoing)}</small></article>
       <article className="summary-card total-card"><div className="card-top"><span>Verfügbarer Restbetrag</span><span className="card-icon purple"><Wallet size={15} /></span></div><strong>{eur(metrics.net)}</strong><small>Nach Ausgaben und Umbuchungen</small></article>
     </div>
@@ -301,9 +318,9 @@ function TransferRow({ transfer, budgetName, onEdit, onDelete, perspective }: { 
     <span className="row-actions"><button className="edit-button" title="Umbuchung bearbeiten" aria-label="Umbuchung bearbeiten" onClick={onEdit}><Pencil size={14} /></button><button className="delete-button" title="Umbuchung löschen" aria-label="Umbuchung löschen" onClick={onDelete}><Trash2 size={14} /></button></span></div>;
 }
 
-function SharedAccount({ budget, metrics, rename, archive }: { budget: Budget; metrics: { income: number; expense: number; incoming: number; outgoing: number; net: number }; rename: (name: string) => void; archive: () => void }) {
+function SharedAccount({ budget, metrics, rename, archive }: { budget: Budget; metrics: { income: number; expense: number; incoming: number; outgoing: number; net: number; fixed: number; variable: number; unset: number }; rename: (name: string) => void; archive: () => void }) {
   const [editing, setEditing] = useState(false);
-  return <article className="shared-account-card"><div className="account-card-top"><div className="budget-avatar avatar-blue"><Landmark size={16} /></div><span className="account-menu"><button title="Umbenennen" aria-label="Umbenennen" onClick={() => setEditing((v) => !v)}><Pencil size={13} /></button><button title="Archivieren" aria-label="Archivieren" onClick={archive}><Archive size={13} /></button></span></div>{editing ? <form className="rename-form" onSubmit={(event) => { event.preventDefault(); const input = new FormData(event.currentTarget).get("name"); if (typeof input === "string" && input.trim()) rename(input.trim()); setEditing(false); }}><input name="name" defaultValue={budget.name} autoFocus /><button>OK</button></form> : <><h3>{budget.name}</h3><span className="account-caption">Gemeinschaftskonto</span></>}<div className="account-balance"><small>Verfügbarer Planbetrag</small><strong className={metrics.net < 0 ? "negative" : ""}>{eur(metrics.net)}</strong></div><div className="account-mini-stats"><span>Einzahlungen <b>{eur(metrics.income + metrics.incoming)}</b></span><span>Ausgaben <b>{eur(metrics.expense + metrics.outgoing)}</b></span></div></article>;
+  return <article className="shared-account-card"><div className="account-card-top"><div className="budget-avatar avatar-blue"><Landmark size={16} /></div><span className="account-menu"><button title="Umbenennen" aria-label="Umbenennen" onClick={() => setEditing((v) => !v)}><Pencil size={13} /></button><button title="Archivieren" aria-label="Archivieren" onClick={archive}><Archive size={13} /></button></span></div>{editing ? <form className="rename-form" onSubmit={(event) => { event.preventDefault(); const input = new FormData(event.currentTarget).get("name"); if (typeof input === "string" && input.trim()) rename(input.trim()); setEditing(false); }}><input name="name" defaultValue={budget.name} autoFocus /><button>OK</button></form> : <><h3>{budget.name}</h3><span className="account-caption">Gemeinschaftskonto</span></>}<div className="account-balance"><small>Verfügbarer Planbetrag</small><strong className={metrics.net < 0 ? "negative" : ""}>{eur(metrics.net)}</strong></div><div className="account-mini-stats"><span>Einzahlungen <b>{eur(metrics.income + metrics.incoming)}</b></span><span>Ausgaben <b>{eur(metrics.expense + metrics.outgoing)}</b></span></div><CostSplit fixed={metrics.fixed} variable={metrics.variable} unset={metrics.unset} extra={metrics.outgoing > 0 ? { label: "Umbuchungen", value: metrics.outgoing } : undefined} compact /></article>;
 }
 
 function CategoryPage({ categories, save, busy, onDelete, onEdit }: { categories: Category[]; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<boolean>; busy: boolean; onDelete: (id: string) => void; onEdit: (category: Category) => void }) {
@@ -313,7 +330,7 @@ function CategoryPage({ categories, save, busy, onDelete, onEdit }: { categories
   const inheritedKind = parent?.kind;
   return <div className="management-layout">
     <section className="management-main"><section className="panel"><div className="panel-heading"><div><h2>Kategorien & Unterkategorien</h2><p>Die Kategorie legt fest, ob eine Position eine Einnahme oder Ausgabe ist.</p></div></div><div className="category-list">
-      {sortCategories(categories).map((category) => <div key={category.id} className={`category-row ${category.parentId ? "child-category" : ""}`}><span className="category-dot" /><span className="cat-icon"><CategoryIcon name={category.icon} /></span><strong>{category.name}</strong>{category.parentId && <span className="category-parent">Unterkategorie</span>}<span className="category-pills"><span className="pill-slot">{category.kind === "EXPENSE" && category.houseType && <span className="pill cost-house">{houseTypeLabel[category.houseType]}</span>}</span><span className="pill">{category.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</span></span><button className="edit-button" title="Kategorie bearbeiten" aria-label={`Kategorie ${category.name} bearbeiten`} onClick={() => onEdit(category)}><Pencil size={14} /></button><button className="delete-button" title="Kategorie löschen; Planpositionen bleiben erhalten" aria-label={`Kategorie ${category.name} löschen`} onClick={() => { if (window.confirm(`Kategorie „${category.name}“ löschen? Vorhandene Planpositionen bleiben erhalten und werden ohne Kategorie geführt.`)) onDelete(category.id); }}><Trash2 size={14} /></button></div>)}
+      {sortCategories(categories).map((category) => <div key={category.id} className={`category-row ${category.parentId ? "child-category" : ""}`}><span className="category-dot" /><span className="cat-icon"><CategoryIcon name={category.icon} /></span><span className="category-name"><strong>{category.name}</strong>{category.parentId && <span className="category-parent">Unterkategorie</span>}</span><span className="category-pills"><span className="pill-slot">{category.kind === "EXPENSE" && category.houseType && <span className="pill cost-house">{houseTypeLabel[category.houseType]}</span>}</span><span className="pill">{category.kind === "INCOME" ? "Einnahme" : "Ausgabe"}</span></span><span className="category-actions"><button className="edit-button" title="Kategorie bearbeiten" aria-label={`Kategorie ${category.name} bearbeiten`} onClick={() => onEdit(category)}><Pencil size={14} /></button><button className="delete-button" title="Kategorie löschen; Planpositionen bleiben erhalten" aria-label={`Kategorie ${category.name} löschen`} onClick={() => { if (window.confirm(`Kategorie „${category.name}“ löschen? Vorhandene Planpositionen bleiben erhalten und werden ohne Kategorie geführt.`)) onDelete(category.id); }}><Trash2 size={14} /></button></span></div>)}
       {categories.length === 0 && <div className="empty">Noch keine Kategorien vorhanden.</div>}
     </div></section></section>
     <aside className="management-side"><section className="panel form-panel"><div className="panel-heading"><div><h2>Kategorie hinzufügen</h2><p>Hauptkategorie oder Unterkategorie</p></div></div><form onReset={() => { if (!parentId) setKind("EXPENSE"); }} onSubmit={(event) => void save(event, "category", { kind: inheritedKind ?? kind })}>
