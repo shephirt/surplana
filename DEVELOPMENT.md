@@ -123,7 +123,7 @@ Der Workflow `.github/workflows/build-image.yml`:
 - läuft bei Push und Pull Request nur, wenn relevante Dateien betroffen sind (`src/`, `fixtures/`, `scripts/`, `public/`, `package*.json`, Konfigurationsdateien, `Dockerfile`, der Workflow selbst); reine Dokumentationsänderungen lösen nichts aus,
 - führt zuerst Typprüfung, Lint, Tests und den Demodaten-Import in eine frische Postgres-Datenbank aus (`check`), erst danach den Image-Build (`build`),
 - baut bei Pull Requests ohne zu veröffentlichen und veröffentlicht bei Pushes auf `main`/`master` und bei Tags `v*`,
-- vergibt auf dem Standard-Branch den Tag `latest`; Branches, Tags und Commit-SHAs erhalten eigene Tags,
+- vergibt `latest` nur bei Release-Tags `vX.Y.Z` (nicht bei Vorabversionen wie `v1.0.0-rc1`); Pushes auf `main` erhalten die Tags `main` und `sha-…` (Entwicklungsstand), Releases zusätzlich `X.Y.Z`, `X.Y` und `vX.Y.Z`. `latest` und die Versions-Tags eines Releases stammen aus demselben Build und haben denselben Digest,
 - nutzt `GITHUB_TOKEN` mit der Berechtigung `packages: write`; weitere Secrets sind nicht nötig.
 
 Dependabot (`.github/dependabot.yml`) prüft monatlich npm, Docker und GitHub Actions. Größere TypeScript-Sprünge sind ausgeschlossen, solange `typescript-eslint` sie nicht unterstützt.
@@ -141,7 +141,7 @@ npm version minor        # oder patch / major: erhöht package.json, committet u
 git push --follow-tags
 ```
 
-Der Tag-Push startet den Workflow: Er prüft, dass der Tag zur Version in `package.json` passt, führt alle Prüfungen aus, veröffentlicht das Image (Tags `X.Y.Z`, `X.Y` und `vX.Y.Z`; `latest` zeigt weiter auf `main`) und legt ein GitHub-Release mit automatisch erzeugten Release Notes an.
+Der Tag-Push startet den Workflow: Er prüft, dass der Tag zur Version in `package.json` passt, führt alle Prüfungen aus, veröffentlicht das Image (Tags `latest`, `X.Y.Z`, `X.Y` und `vX.Y.Z`) und legt ein GitHub-Release mit automatisch erzeugten Release Notes an.
 
 **Update-Prüfung:** Der Server fragt höchstens alle 6 Stunden die GitHub-API nach dem neuesten Release (`/api/version`). Ist es neuer als die laufende Version, zeigt die App einen Hinweis mit Link zu den Release Notes. Der Browser kontaktiert GitHub dabei nie. Mit `UPDATE_CHECK=false` in der `.env` ist die Prüfung abgeschaltet. Gibt es noch kein Release oder ist GitHub nicht erreichbar, bleibt der Hinweis einfach aus.
 
