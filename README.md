@@ -58,6 +58,10 @@ Danach ist SurPlana unter **http://localhost:3000** erreichbar. Beim ersten Star
 5. **Kostenverteilung festlegen:** Dort stellt ihr auch das Standardverhältnis ein. Die Empfehlung nach Einkommen übernehmt ihr mit einem Klick.
 6. **Anteil übernehmen:** Auf der Seite einer Person zeigt ein Kasten ihren Anteil an den Gemeinschaftskosten. „Anteil übernehmen“ legt die dazu passenden Umbuchungen an. Ändern sich Beträge später, drückt ihr den Knopf erneut.
 
+## Ausprobieren mit Demodaten
+
+Ihr wollt SurPlana erst mit Beispieldaten ansehen? Ladet die [Demodaten](https://raw.githubusercontent.com/shephirt/surplana/main/fixtures/demo.json) herunter (Rechtsklick, „Link speichern unter“) und importiert sie im Tab „Daten“. Sie enthalten zwei Personen (Anna und Ben), mehrere Gemeinschaftskonten und Positionen in allen Intervallen. Achtung: Der Import ersetzt eure vorhandenen Daten. Mit „Alles löschen und zurücksetzen“ im selben Tab räumt ihr danach wieder auf.
+
 ## Eure Daten sichern
 
 - **Automatisch:** Ein eigener Dienst erstellt täglich ein Datenbank-Backup und behält die letzten 14 Tage (einstellbar mit `BACKUP_KEEP_DAYS` in der `.env`).

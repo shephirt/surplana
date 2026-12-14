@@ -6,7 +6,7 @@ Diese Datei richtet sich an Entwickler und Administratoren. Die Anleitung für A
 
 - Next.js (App Router, `output: "standalone"`), React, TypeScript
 - PostgreSQL 18, Zugriff über `pg`
-- Quellcode in `src/` (`app/` Oberfläche und API, `lib/` Logik, `tests/` Unit-Tests), Planungsdokumente in `docs/`
+- Quellcode in `src/` (`app/` Oberfläche und API, `lib/` Logik, `tests/` Unit-Tests), Demodaten in `fixtures/`, Hilfsskripte in `scripts/`, Planungsdokumente in `docs/`
 - Container-Image: `ghcr.io/shephirt/surplana`, gebaut für `linux/amd64`
 
 ## Lokale Entwicklung
@@ -26,6 +26,21 @@ Alternativ lässt sich der komplette Stack mit lokal gebautem Image starten:
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 ```
+
+### Demodaten zum Testen und Debuggen
+
+Für Fehlersuche gibt es eine fertige Testumgebung: zwei Personen (Anna und Ben), mehrere Gemeinschaftskonten, 33 Positionen und 6 Umbuchungen. Sie deckt bewusst Sonderfälle ab: alle Intervalle, fix, variabel und ohne Kostenart, Positionen ohne Kategorie, mit Enddatum, inaktive und bereits beendete Positionen, abweichende Kostenanteile, Cent-Rundung, einen sehr langen Namen, Unterkategorien, den Haus-Tracker (Kauf und Renovierung), automatische und manuelle Umbuchungen und ein archiviertes Konto. Im Beispiel ändert „Anteil übernehmen“ bei Anna die automatische Umbuchung, weil ihr Betrag absichtlich nicht passt.
+
+| Datei / Befehl | Zweck |
+|---|---|
+| `fixtures/demo.template.json` | Vorlage mit festen IDs (`demo-pos-01` …). Monate sind relativ zum aktuellen Monat: `"-14"` = vor 14 Monaten, `"0"` = jetzt, `"+3"` = in 3 Monaten. Das ist die Quelle der Wahrheit. |
+| `fixtures/demo.json` | Daraus erzeugte, importierbare JSON-Sicherung mit echten Monaten. |
+| `npm run demo:build` | Erzeugt `fixtures/demo.json` neu, mit dem aktuellen Monat als Basis. |
+| `npm run demo:load` | Baut die Demodaten und lädt sie in die Datenbank aus `.env` bzw. `PG*`-Variablen. Gehört der Datenbank eigene Daten, bricht der Befehl ab; mit `npm run demo:load -- --force` werden sie ersetzt. |
+
+Alternativ `fixtures/demo.json` im Tab „Daten“ importieren, das funktioniert auch auf einer laufenden Instanz. Die Feste-IDs-Konvention erlaubt reproduzierbare Fehlerberichte („Position `demo-pos-07`“).
+
+Da `fixtures/demo.json` das Datum der letzten Erzeugung enthält, wird es mit der Zeit „älter“. Die Vorlage nach größeren Änderungen am Datenmodell anpassen und `npm run demo:build` ausführen. Ein Test stellt sicher, dass Vorlage und erzeugte Datei durch die Import-Validierung kommen; die CI lädt die Demodaten zusätzlich in eine frische Datenbank.
 
 ### Prüfungen
 
@@ -104,8 +119,8 @@ docker compose up -d app
 
 Der Workflow `.github/workflows/build-image.yml`:
 
-- läuft bei Push und Pull Request nur, wenn relevante Dateien betroffen sind (`src/`, `public/`, `package*.json`, Konfigurationsdateien, `Dockerfile`, der Workflow selbst); reine Dokumentationsänderungen lösen nichts aus,
-- führt zuerst Typprüfung, Lint und Tests aus (`check`), erst danach den Image-Build (`build`),
+- läuft bei Push und Pull Request nur, wenn relevante Dateien betroffen sind (`src/`, `fixtures/`, `scripts/`, `public/`, `package*.json`, Konfigurationsdateien, `Dockerfile`, der Workflow selbst); reine Dokumentationsänderungen lösen nichts aus,
+- führt zuerst Typprüfung, Lint, Tests und den Demodaten-Import in eine frische Postgres-Datenbank aus (`check`), erst danach den Image-Build (`build`),
 - baut bei Pull Requests ohne zu veröffentlichen und veröffentlicht bei Pushes auf `main`/`master` und bei Tags `v*`,
 - vergibt auf dem Standard-Branch den Tag `latest`; Branches, Tags und Commit-SHAs erhalten eigene Tags,
 - nutzt `GITHUB_TOKEN` mit der Berechtigung `packages: write`; weitere Secrets sind nicht nötig.
