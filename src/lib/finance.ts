@@ -47,12 +47,13 @@ export function yearMonths(year: number): string[] {
 }
 
 /** Household totals per month (internal transfers cancel out and are ignored). */
-export function yearRows(plans: Plan[], budgets: Budget[], year: number, mode: YearMode): YearRow[] {
-  return monthRows(plans, budgets, yearMonths(year), mode);
+export function yearRows(plans: Plan[], budgets: Budget[], year: number, mode: YearMode, budgetIds?: string[]): YearRow[] {
+  return monthRows(plans, budgets, yearMonths(year), mode, budgetIds);
 }
 
-export function monthRows(plans: Plan[], budgets: Budget[], months: string[], mode: YearMode): YearRow[] {
-  const active = new Set(budgets.filter((b) => b.active && !b.archived).map((b) => b.id));
+export function monthRows(plans: Plan[], budgets: Budget[], months: string[], mode: YearMode, budgetIds?: string[]): YearRow[] {
+  const only = budgetIds ? new Set(budgetIds) : null;
+  const active = new Set(budgets.filter((b) => b.active && !b.archived && (!only || only.has(b.id))).map((b) => b.id));
   let balance = 0;
   return months.map((month) => {
     let income = 0, expense = 0;
@@ -162,12 +163,13 @@ export function incomeRatio(plans: Plan[], budgets: Budget[], month: string): { 
 export type ReserveItem = { plan: Plan; monthly: number; nextDue: string | null; saved: number };
 
 /** Recurring expenses with an interval longer than a month: what to put aside every month. */
-export function reserveItems(plans: Plan[], budgets: Budget[], month: string): { items: ReserveItem[]; monthlyTotal: number; savedTotal: number } {
+export function reserveItems(plans: Plan[], budgets: Budget[], month: string, budgetIds?: string[]): { items: ReserveItem[]; monthlyTotal: number; savedTotal: number } {
   const active = activeBudgetIds(budgets);
   const items: ReserveItem[] = [];
+  const only = budgetIds ? new Set(budgetIds) : null;
   for (const plan of plans) {
     const step = INTERVAL_MONTHS[plan.interval];
-    if (plan.kind !== "EXPENSE" || !plan.active || !active.has(plan.budgetId) || !step || step < 2) continue;
+    if (plan.kind !== "EXPENSE" || !plan.active || !active.has(plan.budgetId) || (only && !only.has(plan.budgetId)) || !step || step < 2) continue;
     if (plan.endMonth && plan.endMonth < month) continue;
     let nextDue: string | null = null;
     for (let i = 0; i < 24 && !nextDue; i++) { const m = shiftMonth(month, i); if (cashCents(plan, m) > 0) nextDue = m; }

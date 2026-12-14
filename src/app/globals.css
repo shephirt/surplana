@@ -114,3 +114,8 @@ svg.lucide,.lucide{flex-shrink:0}
 .summary-card,.budget-card{min-width:0}
 @media(max-width:500px){.summary-grid,.budget-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cost-split li{white-space:normal;flex-wrap:wrap}.cost-split li b{white-space:nowrap}}
 @media(max-width:500px){.cost-split li small{display:none}.cost-split li{white-space:nowrap}}
+.reserve-card{margin-bottom:16px}.reserve-total{padding:0 18px 12px;display:grid;gap:2px}.reserve-total strong{font:700 22px Manrope,sans-serif}.reserve-total small{color:#858b9a;font-size:11px}
+.reserve-list{list-style:none;margin:0;padding:0 18px 12px;display:grid;gap:0}.reserve-list li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #f0f1f4;font-size:12px}.reserve-list li span{display:grid;gap:2px;min-width:0}.reserve-list small{color:#9298a6;font-size:10px}
+.filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}.filter-bar>span{font-size:11px;color:#767c8c;font-weight:600;margin-right:4px}
+.filter-chip{border:1px solid #e3e5ec;background:#fff;border-radius:999px;padding:6px 12px;font:600 11px 'DM Sans',sans-serif;color:#767c8c;cursor:pointer}.filter-chip.active{background:#f1efff;border-color:#c9c1f6;color:#5b49d0}
+.chart-legend i{display:inline-block;width:8px;height:8px;border-radius:50%}

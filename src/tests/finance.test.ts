@@ -132,3 +132,13 @@ test("planShareTransfers creates one transfer per shared account and is idempote
   assert.deepEqual(gone.ops.map((o) => o.type), ["remove"]);
   assert.equal(planShareTransfers(plans, bs, [], "s1", "2026-03").ops.length, 0);
 });
+
+test("budget filter applies to year rows and reserves", () => {
+  const bs: Budget[] = [{ id: "a", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "b", name: "B", kind: "SHARED", active: true, archived: false }];
+  const ps = [plan({ budgetId: "a", amountCents: "1200", interval: "YEARLY", startMonth: "2026-03" }), plan({ budgetId: "b", amountCents: "600", interval: "YEARLY", startMonth: "2026-03" })];
+  assert.equal(yearRows(ps, bs, 2026, "cash", ["a"])[2].expense, 1200);
+  assert.equal(yearRows(ps, bs, 2026, "cash")[2].expense, 1800);
+  assert.equal(yearRows(ps, bs, 2026, "average", ["b"])[3].expense, 50);
+  assert.equal(reserveItems(ps, bs, "2026-06", ["a"]).monthlyTotal, 100);
+  assert.equal(reserveItems(ps, bs, "2026-06").monthlyTotal, 150);
+});
