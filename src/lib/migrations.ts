@@ -164,6 +164,13 @@ export const migrations: Migration[] = [
       await client.query("ALTER TABLE transfer_plans ADD COLUMN IF NOT EXISTS auto_share BOOLEAN NOT NULL DEFAULT FALSE");
     },
   },
+  {
+    version: 10,
+    name: "save up flag on plan items",
+    up: async (client) => {
+      await client.query("ALTER TABLE plan_items ADD COLUMN IF NOT EXISTS save_up BOOLEAN NOT NULL DEFAULT FALSE");
+    },
+  },
 ];
 
 const LOCK_ID = 727_001; // arbitrary app-wide advisory lock key

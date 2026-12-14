@@ -678,6 +678,40 @@
         "endMonth": "-3",
         "note": "Gehört zu einem archivierten Konto und zählt nicht mit",
         "active": true
+      },
+      {
+        "id": "demo-pos-34",
+        "name": "Urlaubsbudget",
+        "budgetId": "demo-konto-urlaub",
+        "categoryId": "demo-kat-urlaub",
+        "kind": "EXPENSE",
+        "amountCents": "300000",
+        "interval": "YEARLY",
+        "sharePerson1Percent": 60,
+        "sharePerson2Percent": 40,
+        "costType": "VARIABLE",
+        "saveUp": true,
+        "startMonth": "-6",
+        "endMonth": null,
+        "note": "Variable Jahresschätzung mit Ansparen: verteilt, aber in der Rücklage",
+        "active": true
+      },
+      {
+        "id": "demo-pos-35",
+        "name": "Geschenke und Feiern",
+        "budgetId": "demo-konto-haushalt",
+        "categoryId": "demo-kat-sonstiges",
+        "kind": "EXPENSE",
+        "amountCents": "90000",
+        "interval": "YEARLY",
+        "sharePerson1Percent": 60,
+        "sharePerson2Percent": 40,
+        "costType": "VARIABLE",
+        "saveUp": false,
+        "startMonth": "-6",
+        "endMonth": null,
+        "note": "Variable Jahresschätzung ohne Ansparen: verteilt, nicht in der Rücklage",
+        "active": true
       }
     ],
     "transfers": [

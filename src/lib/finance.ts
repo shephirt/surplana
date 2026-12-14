@@ -1,6 +1,6 @@
 export type Budget = { id: string; name: string; kind: "PERSONAL" | "SHARED"; active: boolean; archived: boolean };
 export type Category = { id: string; name: string; parentId: string | null; kind: "INCOME" | "EXPENSE"; icon?: string | null; houseType?: "PURCHASE" | "RENOVATION" | null; active: boolean };
-export type Plan = { id: string; name: string; budgetId: string; categoryId: string | null; kind: "INCOME" | "EXPENSE"; amountCents: string; interval: string; sharePerson1Percent: number; sharePerson2Percent: number; costType?: "FIXED" | "VARIABLE" | null; startMonth: string; endMonth: string | null; note: string; active: boolean };
+export type Plan = { id: string; name: string; budgetId: string; categoryId: string | null; kind: "INCOME" | "EXPENSE"; amountCents: string; interval: string; sharePerson1Percent: number; sharePerson2Percent: number; costType?: "FIXED" | "VARIABLE" | null; saveUp?: boolean; startMonth: string; endMonth: string | null; note: string; active: boolean };
 export type Transfer = { id: string; name: string; sourceBudgetId: string; targetBudgetId: string; amountCents: string; interval: string; auto?: boolean; startMonth: string; endMonth: string | null; active: boolean };
 export type Occurrence = { id: string; transferPlanId: string; month: string; actualCents: string; executed: boolean };
 export type Settings = { defaultSharePerson1Percent: number };
@@ -32,6 +32,16 @@ export function cashCents(plan: Pick<Plan, "amountCents" | "interval" | "startMo
   return step && diff % step === 0 ? Number(plan.amountCents) : 0;
 }
 
+/** Variable expenses with an interval over one month are estimates that are consumed continuously, so they are spread over the months. */
+export function isSpread(plan: Pick<Plan, "kind" | "costType" | "interval">): boolean {
+  return plan.kind === "EXPENSE" && plan.costType === "VARIABLE" && (INTERVAL_MONTHS[plan.interval] ?? 1) > 1;
+}
+
+/** Amount for the month by payment timing; variable non-monthly estimates are spread instead of landing in one month. */
+export function timingCents(plan: Plan, month: string): number {
+  return isSpread(plan) ? averageCents(plan, month) : cashCents(plan, month);
+}
+
 /** Amortised amount for the month; one-off items only count in their month. */
 export function averageCents(plan: Plan, month: string): number {
   if (!plan.active || !inRange(plan, month)) return 0;
@@ -59,7 +69,7 @@ export function monthRows(plans: Plan[], budgets: Budget[], months: string[], mo
     let income = 0, expense = 0;
     for (const plan of plans) {
       if (!active.has(plan.budgetId)) continue;
-      const value = mode === "cash" ? cashCents(plan, month) : averageCents(plan, month);
+      const value = mode === "cash" ? timingCents(plan, month) : averageCents(plan, month);
       if (plan.kind === "INCOME") income += value; else expense += value;
     }
     balance += income - expense;
@@ -170,6 +180,7 @@ export function reserveItems(plans: Plan[], budgets: Budget[], month: string, bu
   for (const plan of plans) {
     const step = INTERVAL_MONTHS[plan.interval];
     if (plan.kind !== "EXPENSE" || !plan.active || !active.has(plan.budgetId) || (only && !only.has(plan.budgetId)) || !step || step < 2) continue;
+    if (isSpread(plan) && !plan.saveUp) continue; // variable estimate without a savings goal: nothing to put aside
     if (plan.endMonth && plan.endMonth < month) continue;
     let nextDue: string | null = null;
     for (let i = 0; i < 24 && !nextDue; i++) { const m = shiftMonth(month, i); if (cashCents(plan, m) > 0) nextDue = m; }

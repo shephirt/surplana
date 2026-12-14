@@ -130,3 +130,5 @@ svg.lucide,.lucide{flex-shrink:0}
 .house-assign,.chip-list,.assign-row{min-width:0;max-width:100%}
 @media(max-width:640px){.assign-row{flex-direction:column}.assign-row .small-button{width:100%}.house-summary{grid-template-columns:1fr}}
 td .row-title,td .row-sub{white-space:normal;overflow-wrap:anywhere;max-width:340px}
+.check-label{display:flex!important;flex-direction:row;gap:9px;align-items:flex-start;font-size:13px;font-weight:600}.check-label input{margin-top:3px;width:auto;height:auto}.check-label span{display:grid;gap:2px}.check-label small{font-weight:400;color:#858b9a;font-size:12px}
+.hint-inline{color:#858b9a;font-style:italic}

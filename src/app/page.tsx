@@ -279,6 +279,8 @@ function BudgetDetail({ reserve, defaultShare, budget, budgets, transfers, share
 function PlanForm({ budgets, categories, month, save, busy, initial, onSaved, p1Name = "Person 1", p2Name = "Person 2", defaultShare = 50 }: { defaultShare?: number; budgets: Budget[]; categories: Category[]; month: string; save: (event: FormEvent<HTMLFormElement>, action: string, extra?: Record<string, string>) => Promise<boolean>; busy: boolean; initial?: Plan; onSaved?: () => void; p1Name?: string; p2Name?: string }) {
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
   const [splitError, setSplitError] = useState("");
+  const [costType, setCostType] = useState(initial?.costType ?? "");
+  const [planInterval, setPlanInterval] = useState(initial?.interval ?? "MONTHLY");
   const [budgetId, setBudgetId] = useState(initial?.budgetId ?? budgets[0]?.id ?? "");
   const [share1, setShare1] = useState(String(initial?.sharePerson1Percent ?? defaultShare));
   const hasSharedBudget = budgets.find((budget) => budget.id === budgetId)?.kind === "SHARED";
@@ -295,7 +297,7 @@ function PlanForm({ budgets, categories, month, save, busy, initial, onSaved, p1
     setSplitError("");
     void save(event, initial ? "update-plan" : "plan", { sharePerson1Percent: shareValid ? String(share1Number) : "50", ...(initial ? { id: initial.id } : {}) }).then((ok) => { if (ok) onSaved?.(); });
   };
-  return <form onSubmit={submit}>
+  return <form onSubmit={submit} onReset={() => { setCostType(initial?.costType ?? ""); setPlanInterval(initial?.interval ?? "MONTHLY"); }}>
     <label>Bezeichnung<input name="name" placeholder="z. B. Miete" defaultValue={initial?.name} required /></label>
     <label>Budget<select name="budgetId" value={budgetId} onChange={(event) => { const next = event.target.value; const wasShared = budgets.find((b) => b.id === budgetId)?.kind === "SHARED"; const willBeShared = budgets.find((b) => b.id === next)?.kind === "SHARED"; setBudgetId(next); if (willBeShared && !wasShared) { setShare1(String(defaultShare)); setSplitError(""); } }} required>{budgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
     <div className="form-two"><label>Kategorie<select name="categoryId" value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setSplitError(""); }} required><option value="" disabled>Bitte auswählen</option>{sortCategories(categories.filter((c) => c.active)).map((c) => <option key={c.id} value={c.id}>{c.parentId ? "— " : ""}{c.name}</option>)}</select></label><label>Art<input value={kind === "INCOME" ? "Einnahme" : kind === "EXPENSE" ? "Ausgabe" : "Wird durch Kategorie bestimmt"} readOnly /></label></div>
@@ -304,8 +306,9 @@ function PlanForm({ budgets, categories, month, save, busy, initial, onSaved, p1
       <small style={{ marginTop: -7, color: "#858b9a", fontSize: 12 }}>Nur ein Anteil wird gepflegt, der zweite ergibt sich automatisch (Standard: {defaultShare}:{100 - defaultShare}).</small>
       {splitError && <div className="alert" role="alert">{splitError}</div>}
     </>}
-    {kind === "EXPENSE" && <CostTypeSelect initial={initial?.costType} />}
-    <div className="form-two"><label>Betrag €<input name="amount" type="number" min="0.01" step="0.01" placeholder="0,00" defaultValue={initial ? (Number(initial.amountCents) / 100).toFixed(2) : undefined} required /></label><label>Intervall<select name="interval" defaultValue={initial?.interval ?? "MONTHLY"}><option value="MONTHLY">Monatlich</option><option value="QUARTERLY">Vierteljährlich</option><option value="HALF_YEARLY">Halbjährlich</option><option value="YEARLY">Jährlich</option><option value="ONCE">Einmalig</option></select></label></div>
+    {kind === "EXPENSE" && <CostTypeSelect initial={initial?.costType} onChange={setCostType} />}
+    {kind === "EXPENSE" && costType === "VARIABLE" && planInterval !== "MONTHLY" && planInterval !== "ONCE" && <label className="check-label"><input type="checkbox" name="saveUp" value="true" defaultChecked={initial?.saveUp} /><span>Dafür ansparen<small>Variable Schätzung, die laufend verbraucht wird (z. B. Urlaub). Die Position erscheint in der monatlichen Rücklage.</small></span></label>}
+    <div className="form-two"><label>Betrag €<input name="amount" type="number" min="0.01" step="0.01" placeholder="0,00" defaultValue={initial ? (Number(initial.amountCents) / 100).toFixed(2) : undefined} required /></label><label>Intervall<select name="interval" value={planInterval} onChange={(event) => setPlanInterval(event.target.value)}><option value="MONTHLY">Monatlich</option><option value="QUARTERLY">Vierteljährlich</option><option value="HALF_YEARLY">Halbjährlich</option><option value="YEARLY">Jährlich</option><option value="ONCE">Einmalig</option></select></label></div>
     <label>Ab Monat<input name="startMonth" type="month" defaultValue={initial?.startMonth ?? month} required /></label>
     <label>Ende (optional)<input name="endMonth" type="month" defaultValue={initial?.endMonth ?? ""} /></label><label>Notiz<input name="note" placeholder="Optional" defaultValue={initial?.note} /></label><button className="primary-button" disabled={busy}>{initial ? <><Save size={14} /> Änderungen speichern</> : <><Plus size={14} /> Position speichern</>}</button>
   </form>;

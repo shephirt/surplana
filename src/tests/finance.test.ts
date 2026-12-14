@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { houseRows, incomeRatio, reserveItems, sumRows, averageCents, cashCents, categoryTotals, costTypeTotals, greetingFor, hourIn, planShareTransfers, monthlyCents, shiftMonth, sharedSplit, sortByKindAndName, sortCategories, yearRows, type Budget, type Category, type Plan, type Transfer } from "../lib/finance.ts";
+import { timingCents, isSpread, houseRows, incomeRatio, reserveItems, sumRows, averageCents, cashCents, categoryTotals, costTypeTotals, greetingFor, hourIn, planShareTransfers, monthlyCents, shiftMonth, sharedSplit, sortByKindAndName, sortCategories, yearRows, type Budget, type Category, type Plan, type Transfer } from "../lib/finance.ts";
 
 const plan = (over: Partial<Plan>): Plan => ({ id: "p", name: "x", budgetId: "b1", categoryId: null, kind: "EXPENSE", amountCents: "12000", interval: "MONTHLY", sharePerson1Percent: 50, sharePerson2Percent: 50, startMonth: "2026-01", endMonth: null, note: "", active: true, ...over });
 const budgets: Budget[] = [{ id: "b1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "s1", name: "S", kind: "SHARED", active: true, archived: false }, { id: "old", name: "Old", kind: "SHARED", active: false, archived: true }];
@@ -141,4 +141,28 @@ test("budget filter applies to year rows and reserves", () => {
   assert.equal(yearRows(ps, bs, 2026, "average", ["b"])[3].expense, 50);
   assert.equal(reserveItems(ps, bs, "2026-06", ["a"]).monthlyTotal, 100);
   assert.equal(reserveItems(ps, bs, "2026-06").monthlyTotal, 150);
+});
+
+test("variable non-monthly estimates are spread; fixed ones stay in the due month", () => {
+  const fixed = plan({ interval: "YEARLY", amountCents: "120000", startMonth: "2026-03", costType: "FIXED" });
+  const variable = plan({ interval: "YEARLY", amountCents: "120000", startMonth: "2026-03", costType: "VARIABLE" });
+  const noType = plan({ interval: "YEARLY", amountCents: "120000", startMonth: "2026-03" });
+  assert.equal(timingCents(fixed, "2026-03"), 120000);
+  assert.equal(timingCents(fixed, "2026-04"), 0);
+  assert.equal(timingCents(noType, "2026-04"), 0);
+  assert.equal(timingCents(variable, "2026-03"), 10000);
+  assert.equal(timingCents(variable, "2026-09"), 10000);
+  assert.equal(isSpread(plan({ interval: "MONTHLY", costType: "VARIABLE" })), false);
+  assert.equal(isSpread(plan({ interval: "ONCE", costType: "VARIABLE" })), false);
+  assert.equal(isSpread(plan({ interval: "YEARLY", costType: "VARIABLE", kind: "INCOME" })), false);
+  const bars = yearRows([variable], budgets, 2026, "cash").map((r) => r.expense);
+  assert.deepEqual(bars.slice(0, 2), [0, 0]);
+  assert.equal(bars[2], 10000);
+  assert.equal(bars.reduce((a, b) => a + b, 0), 100000); // March to December = 10 of 12 months
+});
+
+test("reserve only contains fixed and 'save up' variable non-monthly expenses", () => {
+  const base = { interval: "YEARLY", amountCents: "120000", startMonth: "2026-01" };
+  const items = reserveItems([plan({ ...base, name: "fix", costType: "FIXED" }), plan({ ...base, name: "ohne", costType: "VARIABLE" }), plan({ ...base, name: "sparen", costType: "VARIABLE", saveUp: true }), plan({ ...base, name: "unbekannt" })], budgets, "2026-06").items.map((i) => i.plan.name).sort();
+  assert.deepEqual(items, ["fix", "sparen", "unbekannt"]);
 });

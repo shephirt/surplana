@@ -17,8 +17,8 @@ export function HouseTypeSelect({ initial, disabled }: { initial?: string | null
 }
 
 /** Form field: submits the cost type as `costType` (only relevant for expenses). */
-export function CostTypeSelect({ initial, disabled }: { initial?: string | null; disabled?: boolean }) {
-  return <label>Kostenart<select name="costType" defaultValue={initial ?? ""} disabled={disabled}><option value="">Nicht festgelegt</option><option value="FIXED">Fix (gleichbleibend)</option><option value="VARIABLE">Variabel (schwankend)</option></select></label>;
+export function CostTypeSelect({ initial, disabled, onChange }: { initial?: string | null; disabled?: boolean; onChange?: (value: string) => void }) {
+  return <label>Kostenart<select name="costType" defaultValue={initial ?? ""} disabled={disabled} onChange={(event) => onChange?.(event.target.value)}><option value="">Nicht festgelegt</option><option value="FIXED">Fix (gleichbleibend)</option><option value="VARIABLE">Variabel (schwankend)</option></select></label>;
 }
 
 /** Form field: submits the selected icon name as `icon` (empty = no icon). */
