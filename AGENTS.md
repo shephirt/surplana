@@ -4,7 +4,7 @@ Self-hosted Haushaltsplanung (Next.js, PostgreSQL). Sprache der Oberfläche und 
 
 ## Demodaten sind die Testumgebung (wichtig)
 
-`fixtures/demo.template.json` ist die Quelle der Wahrheit für Test und Fehlersuche: zwei Personen (Anna, Ben), mehrere Gemeinschaftskonten, 33 Positionen, 6 Umbuchungen, viele Sonderfälle. Monate sind relativ (`"-14"`, `"0"`, `"+3"`), IDs fest (`demo-pos-01` …).
+`fixtures/demo.template.json` ist die Quelle der Wahrheit für Test und Fehlersuche: zwei Personen (Anna, Ben), mehrere Gemeinschaftskonten, 37 Positionen, 6 Umbuchungen, viele Sonderfälle. Monate sind relativ (`"-14"`, `"0"`, `"+3"`), IDs fest (`demo-pos-01` …).
 
 - **Vor dem Testen von UI oder Berechnungen** die Demodaten in eine Wegwerf-Datenbank laden, statt Testdaten von Hand anzulegen: `npm run demo:load` (mit `PG*`-Variablen auf die Test-DB; `-- --force` ersetzt vorhandene Daten). `npm run demo:build` erzeugt `fixtures/demo.json`.
 - **Nie** gegen die echte Datenbank laden. Für Tests ein eigenes Postgres starten, z. B. `docker run -d --name fvpg -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=fv -p 127.0.0.1:55432:5432 postgres:18-alpine`, danach wieder entfernen.

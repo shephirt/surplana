@@ -29,7 +29,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 
 ### Demodaten zum Testen und Debuggen
 
-Für Fehlersuche gibt es eine fertige Testumgebung: zwei Personen (Anna und Ben), mehrere Gemeinschaftskonten, 33 Positionen und 6 Umbuchungen. Sie deckt bewusst Sonderfälle ab: alle Intervalle, fix, variabel und ohne Kostenart, Positionen ohne Kategorie, mit Enddatum, inaktive und bereits beendete Positionen, abweichende Kostenanteile, Cent-Rundung, einen sehr langen Namen, Unterkategorien, den Haus-Tracker (Kauf und Renovierung), automatische und manuelle Umbuchungen und ein archiviertes Konto. Im Beispiel ändert „Anteil übernehmen“ bei Anna die automatische Umbuchung, weil ihr Betrag absichtlich nicht passt.
+Für Fehlersuche gibt es eine fertige Testumgebung: zwei Personen (Anna und Ben), mehrere Gemeinschaftskonten, 37 Positionen und 6 Umbuchungen. Sie deckt bewusst Sonderfälle ab: alle Intervalle, fix, variabel und ohne Kostenart, Positionen ohne Kategorie, mit Enddatum, inaktive und bereits beendete Positionen, abweichende Kostenanteile, Cent-Rundung, einen sehr langen Namen, Unterkategorien, den Haus-Tracker (Kauf und Renovierung), automatische und manuelle Umbuchungen und ein archiviertes Konto. Im Beispiel ändert „Anteil übernehmen“ bei Anna die automatische Umbuchung, weil ihr Betrag absichtlich nicht passt.
 
 | Datei / Befehl | Zweck |
 |---|---|

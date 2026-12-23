@@ -32,6 +32,98 @@ export function cashCents(plan: Pick<Plan, "amountCents" | "interval" | "startMo
   return step && diff % step === 0 ? Number(plan.amountCents) : 0;
 }
 
+export type Flowing = { active: boolean; interval: string; startMonth: string; endMonth: string | null };
+
+/** Months of `year` in which the item is in effect (one-off items only in their month). Inactive items have none. */
+export function activeMonths(item: Flowing, year: number): string[] {
+  if (!item.active) return [];
+  return yearMonths(year).filter((month) => (item.interval === "ONCE" ? item.startMonth === month : item.startMonth <= month && (!item.endMonth || item.endMonth >= month)));
+}
+
+const isPlan = (item: Plan | Transfer): item is Plan => "kind" in item;
+
+/** Amount that actually flows in `month`: payments by timing, variable non-monthly estimates spread. */
+export function flowCents(item: Plan | Transfer, month: string): number {
+  return isPlan(item) ? timingCents(item, month) : cashCents(item, month);
+}
+
+/** Monthly share for `month` (non-monthly amounts divided over their interval); 0 if the item is not in effect. */
+export function monthValueCents(item: Plan | Transfer, month: string): number {
+  if (!activeMonths(item, Number(month.slice(0, 4))).includes(month)) return 0;
+  return monthlyCents(item);
+}
+
+/** Real total for the calendar year: payments that fall into the active months. */
+export function yearTotalCents(item: Plan | Transfer, year: number): number {
+  return activeMonths(item, year).reduce((sum, month) => sum + flowCents(item, month), 0);
+}
+
+/** Cells for a 12-month strip: which months the item is in effect, with the amount that flows. */
+export function monthStrip(item: Plan | Transfer, year: number): { month: string; active: boolean; cents: number }[] {
+  const active = new Set(activeMonths(item, year));
+  return yearMonths(year).map((month) => ({ month, active: active.has(month), cents: active.has(month) ? flowCents(item, month) : 0 }));
+}
+
+/** Why an item has no payments in the year (shown in the "not active" list). */
+export function inactiveReason(item: Flowing, year: number): string {
+  if (!item.active) return "inaktiv";
+  if (item.interval === "ONCE") return `einmalig ${item.startMonth}`;
+  if (item.startMonth > `${year}-12`) return `beginnt ${item.startMonth}`;
+  if (item.endMonth && item.endMonth < `${year}-01`) return `endete ${item.endMonth}`;
+  return "";
+}
+
+/** Splits items into those with payments in the year and the rest. */
+export function splitByYear<T extends Plan | Transfer>(items: T[], year: number): { active: T[]; inactive: T[] } {
+  return { active: items.filter((i) => activeMonths(i, year).length > 0), inactive: items.filter((i) => activeMonths(i, year).length === 0) };
+}
+
+export type BudgetMetrics = { income: number; expense: number; incoming: number; outgoing: number; sharedExpenseShare: number; fixed: number; variable: number; unset: number; net: number };
+const emptyMetrics = (): BudgetMetrics => ({ income: 0, expense: 0, incoming: 0, outgoing: 0, sharedExpenseShare: 0, fixed: 0, variable: 0, unset: 0, net: 0 });
+
+/**
+ * Figures of one budget for a month (`value` = monthValueCents) or the calendar year (`value` = yearTotalCents).
+ * Positions without payments in the period simply contribute 0.
+ */
+function accumulate(plans: Plan[], transfers: Transfer[], budgets: Budget[], budgetId: string, value: (item: Plan | Transfer) => number): BudgetMetrics {
+  const personal = budgets.filter((b) => b.kind === "PERSONAL" && b.active && !b.archived);
+  const index = personal.findIndex((b) => b.id === budgetId);
+  const sharedIds = new Set(budgets.filter((b) => b.kind === "SHARED" && b.active && !b.archived).map((b) => b.id));
+  const m = emptyMetrics();
+  for (const plan of plans) {
+    const amount = value(plan);
+    if (!amount) continue;
+    if (plan.budgetId === budgetId) {
+      if (plan.kind === "INCOME") m.income += amount;
+      else { m.expense += amount; m[plan.costType === "FIXED" ? "fixed" : plan.costType === "VARIABLE" ? "variable" : "unset"] += amount; }
+    }
+    if (plan.kind === "EXPENSE" && sharedIds.has(plan.budgetId) && (index === 0 || index === 1)) {
+      const first = Math.round(amount * plan.sharePerson1Percent / 100);
+      m.sharedExpenseShare += index === 0 ? first : amount - first;
+    }
+  }
+  for (const t of transfers) {
+    const amount = value(t);
+    if (t.sourceBudgetId === budgetId) m.outgoing += amount;
+    if (t.targetBudgetId === budgetId) m.incoming += amount;
+  }
+  m.net = m.income - m.expense + m.incoming - m.outgoing;
+  return m;
+}
+
+/** Month value (main figure) and calendar-year total of one budget. */
+export function budgetFigures(plans: Plan[], transfers: Transfer[], budgets: Budget[], budgetId: string, year: number, month: string): { month: BudgetMetrics; year: BudgetMetrics } {
+  return {
+    month: accumulate(plans, transfers, budgets, budgetId, (item) => monthValueCents(item, month)),
+    year: accumulate(plans, transfers, budgets, budgetId, (item) => yearTotalCents(item, year)),
+  };
+}
+
+/** Month shown for a viewed year: the current month if it is the current year, otherwise the same calendar month. */
+export function referenceMonth(viewYear: number, now: string): string {
+  return `${viewYear}-${now.slice(5)}`;
+}
+
 /** Variable expenses with an interval over one month are estimates that are consumed continuously, so they are spread over the months. */
 export function isSpread(plan: Pick<Plan, "kind" | "costType" | "interval">): boolean {
   return plan.kind === "EXPENSE" && plan.costType === "VARIABLE" && (INTERVAL_MONTHS[plan.interval] ?? 1) > 1;

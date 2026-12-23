@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { timingCents, isSpread, houseRows, incomeRatio, reserveItems, sumRows, averageCents, cashCents, categoryTotals, costTypeTotals, greetingFor, hourIn, planShareTransfers, monthlyCents, shiftMonth, sharedSplit, sortByKindAndName, sortCategories, yearRows, type Budget, type Category, type Plan, type Transfer } from "../lib/finance.ts";
+import { activeMonths, budgetFigures, inactiveReason, monthStrip, monthValueCents, referenceMonth, splitByYear, yearTotalCents, timingCents, isSpread, houseRows, incomeRatio, reserveItems, sumRows, averageCents, cashCents, categoryTotals, costTypeTotals, greetingFor, hourIn, planShareTransfers, monthlyCents, shiftMonth, sharedSplit, sortByKindAndName, sortCategories, yearRows, type Budget, type Category, type Plan, type Transfer } from "../lib/finance.ts";
 
 const plan = (over: Partial<Plan>): Plan => ({ id: "p", name: "x", budgetId: "b1", categoryId: null, kind: "EXPENSE", amountCents: "12000", interval: "MONTHLY", sharePerson1Percent: 50, sharePerson2Percent: 50, startMonth: "2026-01", endMonth: null, note: "", active: true, ...over });
 const budgets: Budget[] = [{ id: "b1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "s1", name: "S", kind: "SHARED", active: true, archived: false }, { id: "old", name: "Old", kind: "SHARED", active: false, archived: true }];
@@ -165,4 +165,61 @@ test("reserve only contains fixed and 'save up' variable non-monthly expenses", 
   const base = { interval: "YEARLY", amountCents: "120000", startMonth: "2026-01" };
   const items = reserveItems([plan({ ...base, name: "fix", costType: "FIXED" }), plan({ ...base, name: "ohne", costType: "VARIABLE" }), plan({ ...base, name: "sparen", costType: "VARIABLE", saveUp: true }), plan({ ...base, name: "unbekannt" })], budgets, "2026-06").items.map((i) => i.plan.name).sort();
   assert.deepEqual(items, ["fix", "sparen", "unbekannt"]);
+});
+
+test("rent change: month value and real year total for partial years", () => {
+  const old = plan({ amountCents: "100000", startMonth: "2025-01", endMonth: "2026-09" });
+  const neu = plan({ amountCents: "120000", startMonth: "2026-10" });
+  assert.equal(activeMonths(old, 2026).length, 9);
+  assert.equal(activeMonths(neu, 2026).length, 3);
+  assert.equal(yearTotalCents(old, 2026) + yearTotalCents(neu, 2026), 9 * 100000 + 3 * 120000);
+  // month values: only the position in effect counts
+  assert.equal(monthValueCents(old, "2026-09"), 100000);
+  assert.equal(monthValueCents(neu, "2026-09"), 0);
+  assert.equal(monthValueCents(old, "2026-10"), 0);
+  assert.equal(monthValueCents(neu, "2026-10"), 120000);
+});
+
+test("year total uses real payments: quarterly, one-off, spread variable", () => {
+  assert.equal(yearTotalCents(plan({ amountCents: "9000", interval: "QUARTERLY", startMonth: "2026-02", costType: "FIXED" }), 2026), 4 * 9000);
+  assert.equal(yearTotalCents(plan({ amountCents: "9000", interval: "QUARTERLY", startMonth: "2026-08", costType: "FIXED" }), 2026), 2 * 9000); // August and November
+  assert.equal(yearTotalCents(plan({ amountCents: "500", interval: "ONCE", startMonth: "2026-02" }), 2026), 500);
+  assert.equal(yearTotalCents(plan({ amountCents: "500", interval: "ONCE", startMonth: "2025-02" }), 2026), 0);
+  assert.equal(yearTotalCents(plan({ amountCents: "120000", interval: "YEARLY", startMonth: "2026-04", costType: "VARIABLE" }), 2026), 9 * 10000); // spread, 9 months left
+  assert.equal(yearTotalCents(plan({ active: false }), 2026), 0);
+  assert.equal(monthValueCents(plan({ amountCents: "120000", interval: "YEARLY", startMonth: "2026-04" }), "2026-07"), 10000);
+});
+
+test("splitByYear keeps everything findable and explains why", () => {
+  const items = [plan({ id: "a", startMonth: "2026-03" }), plan({ id: "b", startMonth: "2027-03" }), plan({ id: "c", startMonth: "2024-01", endMonth: "2025-12" }), plan({ id: "d", active: false }), plan({ id: "e", interval: "ONCE", startMonth: "2025-05" })];
+  const { active, inactive } = splitByYear(items, 2026);
+  assert.deepEqual(active.map((i) => i.id), ["a"]);
+  assert.deepEqual(inactive.map((i) => i.id), ["b", "c", "d", "e"]);
+  assert.deepEqual(inactive.map((i) => inactiveReason(i, 2026)), ["beginnt 2027-03", "endete 2025-12", "inaktiv", "einmalig 2025-05"]);
+  assert.equal(monthStrip(items[0], 2026).filter((c) => c.active).length, 10);
+});
+
+test("budgetFigures: month value is the headline, year is the real total", () => {
+  const bs: Budget[] = [{ id: "p1", name: "A", kind: "PERSONAL", active: true, archived: false }, { id: "p2", name: "B", kind: "PERSONAL", active: true, archived: false }, { id: "s", name: "S", kind: "SHARED", active: true, archived: false }];
+  const ps = [
+    plan({ budgetId: "p1", kind: "INCOME", amountCents: "300000", startMonth: "2025-01" }),
+    plan({ budgetId: "p1", amountCents: "100000", costType: "FIXED", startMonth: "2025-01", endMonth: "2026-09" }),
+    plan({ budgetId: "p1", amountCents: "120000", costType: "FIXED", startMonth: "2026-10" }),
+    plan({ budgetId: "p1", amountCents: "4000", interval: "QUARTERLY", costType: "VARIABLE", startMonth: "2026-01" }),
+    plan({ budgetId: "s", amountCents: "1000", sharePerson1Percent: 60, sharePerson2Percent: 40, startMonth: "2025-01" }),
+  ];
+  const t: Transfer = { id: "t", name: "t", sourceBudgetId: "p1", targetBudgetId: "s", amountCents: "5000", interval: "MONTHLY", startMonth: "2026-07", endMonth: null, active: true };
+  const f = budgetFigures(ps, [t], bs, "p1", 2026, "2026-06");
+  assert.equal(f.month.income, 300000);
+  assert.equal(f.month.expense, 100000 + Math.round(4000 / 3));
+  assert.equal(f.month.outgoing, 0); // transfer starts in July
+  assert.equal(f.year.income, 12 * 300000);
+  assert.equal(f.year.fixed, 9 * 100000 + 3 * 120000);
+  assert.equal(f.year.variable, 12 * Math.round(4000 / 3)); // variable estimate is spread over the months
+  assert.equal(f.year.expense, f.year.fixed + f.year.variable);
+  assert.equal(f.year.outgoing, 6 * 5000);
+  assert.equal(f.month.sharedExpenseShare, 600);
+  assert.equal(f.year.sharedExpenseShare, 7200);
+  assert.equal(referenceMonth(2027, "2026-12"), "2027-12");
+  assert.equal(referenceMonth(2026, "2026-12"), "2026-12");
 });

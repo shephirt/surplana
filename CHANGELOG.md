@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen an SurPlana. Das Format folgt [Keep a Changelog](
 
 ## [Unveröffentlicht]
 
+### Verbessert
+- **Jahressicht in den Budgets:** Auf den Seiten der Personen und der Gemeinschaftskonten wählst du statt eines Monats das Jahr (Pfeile oben rechts, auch für das nächste Jahr). Die große Zahl ist der Wert des aktuellen Monats, daneben steht die tatsächliche Jahressumme. Ein Streifen mit zwölf Feldern zeigt pro Position, in welchen Monaten sie gilt, zum Beispiel bei einem Mietwechsel. Positionen ohne Zahlung im gewählten Jahr stehen in einem einklappbaren Bereich „Nicht in … aktiv“ und bleiben auffindbar.
+- **Aufgeräumtere Oberfläche:** Die Formulare zum Anlegen von Positionen, Umbuchungen und Konten stehen nicht mehr dauerhaft daneben, sondern öffnen sich über die Schaltflächen „Position“, „Umbuchung“ und „Konto“. Dialoge schließen sich auch mit der Escape-Taste. Die Standard-Kostenaufteilung öffnet über „Kostenaufteilung“.
+- **Monatliche Rücklage einklappbar:** Sie hat eine eigene Karte im Kopf der Seite mit Monatsbetrag, Sollstand und der als Nächstes fälligen Zahlung (auch mehrere im selben Monat). Die Einzelpositionen stehen unauffällig am Ende der Seite und lassen sich aufklappen.
+
 ## [0.3.0] – 2026-12-14
 
 ### Neu

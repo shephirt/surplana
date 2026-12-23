@@ -711,6 +711,40 @@
         "endMonth": null,
         "note": "Variable Jahresschätzung ohne Ansparen: verteilt, nicht in der Rücklage",
         "active": true
+      },
+      {
+        "id": "demo-pos-36",
+        "name": "Miete alte Wohnung (Ben)",
+        "budgetId": "person-2",
+        "categoryId": "demo-kat-wohnen",
+        "kind": "EXPENSE",
+        "amountCents": "70000",
+        "interval": "MONTHLY",
+        "sharePerson1Percent": 50,
+        "sharePerson2Percent": 50,
+        "costType": "FIXED",
+        "saveUp": false,
+        "startMonth": "2025-10",
+        "endMonth": "2027-01",
+        "note": "Mietwechsel: endet bald, siehe Streifen und Jahreswechsel",
+        "active": true
+      },
+      {
+        "id": "demo-pos-37",
+        "name": "Miete neue Wohnung (Ben)",
+        "budgetId": "person-2",
+        "categoryId": "demo-kat-wohnen",
+        "kind": "EXPENSE",
+        "amountCents": "85000",
+        "interval": "MONTHLY",
+        "sharePerson1Percent": 50,
+        "sharePerson2Percent": 50,
+        "costType": "FIXED",
+        "saveUp": false,
+        "startMonth": "2027-02",
+        "endMonth": null,
+        "note": "Mietwechsel: beginnt später, erscheint bei Jahreswechsel",
+        "active": true
       }
     ],
     "transfers": [
@@ -793,5 +827,5 @@
     }
   },
   "baseMonth": "2026-12",
-  "exportedAt": "2026-12-14T15:31:44.961Z"
+  "exportedAt": "2026-12-23T15:15:03.708Z"
 }
