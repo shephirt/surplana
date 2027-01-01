@@ -161,7 +161,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": null,
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -177,7 +177,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": null,
-        "startMonth": "2026-09",
+        "startMonth": "2026-10",
         "endMonth": null,
         "note": "Nicht monatliche Einnahme",
         "active": true
@@ -193,7 +193,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": null,
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -209,8 +209,8 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": null,
-        "startMonth": "2026-06",
-        "endMonth": "2027-06",
+        "startMonth": "2026-07",
+        "endMonth": "2027-07",
         "note": "Mit Enddatum",
         "active": true
       },
@@ -225,7 +225,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -241,7 +241,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2026-07",
+        "startMonth": "2026-08",
         "endMonth": null,
         "note": "",
         "active": true
@@ -257,7 +257,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "VARIABLE",
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -273,7 +273,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2026-10",
+        "startMonth": "2026-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -289,7 +289,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "VARIABLE",
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -305,7 +305,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": null,
-        "startMonth": "2026-09",
+        "startMonth": "2026-10",
         "endMonth": null,
         "note": "Randfall: ohne Kategorie und ohne Kostenart",
         "active": true
@@ -321,7 +321,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2026-04",
+        "startMonth": "2026-05",
         "endMonth": null,
         "note": "",
         "active": true
@@ -337,7 +337,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "VARIABLE",
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -353,7 +353,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "VARIABLE",
-        "startMonth": "2026-12",
+        "startMonth": "2027-01",
         "endMonth": null,
         "note": "Einmalig im aktuellen Monat",
         "active": true
@@ -369,7 +369,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": null,
-        "startMonth": "2027-02",
+        "startMonth": "2027-03",
         "endMonth": null,
         "note": "Einmalig in der Zukunft",
         "active": true
@@ -385,7 +385,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2026-02",
+        "startMonth": "2026-03",
         "endMonth": null,
         "note": "Randfall: inaktive Position",
         "active": false
@@ -401,7 +401,7 @@
         "sharePerson1Percent": 60,
         "sharePerson2Percent": 40,
         "costType": "FIXED",
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -417,7 +417,7 @@
         "sharePerson1Percent": 60,
         "sharePerson2Percent": 40,
         "costType": "FIXED",
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -433,7 +433,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -449,7 +449,7 @@
         "sharePerson1Percent": 60,
         "sharePerson2Percent": 40,
         "costType": "VARIABLE",
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -465,7 +465,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2026-05",
+        "startMonth": "2026-06",
         "endMonth": null,
         "note": "",
         "active": true
@@ -481,7 +481,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "",
         "active": true
@@ -497,7 +497,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2026-03",
+        "startMonth": "2026-04",
         "endMonth": null,
         "note": "",
         "active": true
@@ -513,7 +513,7 @@
         "sharePerson1Percent": 60,
         "sharePerson2Percent": 40,
         "costType": "FIXED",
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "Haus-Tracker: Hauskauf",
         "active": true
@@ -529,7 +529,7 @@
         "sharePerson1Percent": 60,
         "sharePerson2Percent": 40,
         "costType": "VARIABLE",
-        "startMonth": "2026-08",
+        "startMonth": "2026-09",
         "endMonth": null,
         "note": "Haus-Tracker: Renovierung, einmalig",
         "active": true
@@ -545,8 +545,8 @@
         "sharePerson1Percent": 60,
         "sharePerson2Percent": 40,
         "costType": "FIXED",
-        "startMonth": "2026-09",
-        "endMonth": "2027-09",
+        "startMonth": "2026-10",
+        "endMonth": "2027-10",
         "note": "Haus-Tracker: Renovierung, mit Enddatum",
         "active": true
       },
@@ -561,7 +561,7 @@
         "sharePerson1Percent": 100,
         "sharePerson2Percent": 0,
         "costType": "VARIABLE",
-        "startMonth": "2026-06",
+        "startMonth": "2026-07",
         "endMonth": null,
         "note": "Abweichender Anteil: 100:0",
         "active": true
@@ -577,7 +577,7 @@
         "sharePerson1Percent": 60,
         "sharePerson2Percent": 40,
         "costType": "VARIABLE",
-        "startMonth": "2025-10",
+        "startMonth": "2025-11",
         "endMonth": null,
         "note": "10,01 EUR bei 60:40 ergibt Rundungsdifferenzen",
         "active": true
@@ -593,7 +593,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": null,
-        "startMonth": "2026-10",
+        "startMonth": "2026-11",
         "endMonth": null,
         "note": "Randfall: sehr langer Name",
         "active": true
@@ -609,8 +609,8 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2025-10",
-        "endMonth": "2026-10",
+        "startMonth": "2025-11",
+        "endMonth": "2026-11",
         "note": "Randfall: bereits beendet",
         "active": true
       },
@@ -625,7 +625,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "VARIABLE",
-        "startMonth": "2027-01",
+        "startMonth": "2027-02",
         "endMonth": null,
         "note": "",
         "active": true
@@ -641,7 +641,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2027-02",
+        "startMonth": "2027-03",
         "endMonth": null,
         "note": "",
         "active": true
@@ -657,7 +657,7 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "VARIABLE",
-        "startMonth": "2027-03",
+        "startMonth": "2027-04",
         "endMonth": null,
         "note": "",
         "active": true
@@ -673,8 +673,8 @@
         "sharePerson1Percent": 50,
         "sharePerson2Percent": 50,
         "costType": "FIXED",
-        "startMonth": "2025-10",
-        "endMonth": "2026-09",
+        "startMonth": "2025-11",
+        "endMonth": "2026-10",
         "note": "Gehört zu einem archivierten Konto und zählt nicht mit",
         "active": true
       },
@@ -690,7 +690,7 @@
         "sharePerson2Percent": 40,
         "costType": "VARIABLE",
         "saveUp": true,
-        "startMonth": "2026-06",
+        "startMonth": "2026-07",
         "endMonth": null,
         "note": "Variable Jahresschätzung mit Ansparen: verteilt, aber in der Rücklage",
         "active": true
@@ -707,7 +707,7 @@
         "sharePerson2Percent": 40,
         "costType": "VARIABLE",
         "saveUp": false,
-        "startMonth": "2026-06",
+        "startMonth": "2026-07",
         "endMonth": null,
         "note": "Variable Jahresschätzung ohne Ansparen: verteilt, nicht in der Rücklage",
         "active": true
@@ -724,8 +724,8 @@
         "sharePerson2Percent": 50,
         "costType": "FIXED",
         "saveUp": false,
-        "startMonth": "2025-10",
-        "endMonth": "2027-01",
+        "startMonth": "2025-11",
+        "endMonth": "2027-02",
         "note": "Mietwechsel: endet bald, siehe Streifen und Jahreswechsel",
         "active": true
       },
@@ -741,7 +741,7 @@
         "sharePerson2Percent": 50,
         "costType": "FIXED",
         "saveUp": false,
-        "startMonth": "2027-02",
+        "startMonth": "2027-03",
         "endMonth": null,
         "note": "Mietwechsel: beginnt später, erscheint bei Jahreswechsel",
         "active": true
@@ -756,7 +756,7 @@
         "amountCents": "140000",
         "interval": "MONTHLY",
         "auto": true,
-        "startMonth": "2026-06",
+        "startMonth": "2026-07",
         "endMonth": null,
         "active": true
       },
@@ -768,7 +768,7 @@
         "amountCents": "90000",
         "interval": "MONTHLY",
         "auto": true,
-        "startMonth": "2026-06",
+        "startMonth": "2026-07",
         "endMonth": null,
         "active": true
       },
@@ -780,7 +780,7 @@
         "amountCents": "20000",
         "interval": "MONTHLY",
         "auto": false,
-        "startMonth": "2026-06",
+        "startMonth": "2026-07",
         "endMonth": null,
         "active": true
       },
@@ -792,7 +792,7 @@
         "amountCents": "10000",
         "interval": "MONTHLY",
         "auto": false,
-        "startMonth": "2026-06",
+        "startMonth": "2026-07",
         "endMonth": null,
         "active": true
       },
@@ -804,7 +804,7 @@
         "amountCents": "5000",
         "interval": "ONCE",
         "auto": false,
-        "startMonth": "2026-12",
+        "startMonth": "2027-01",
         "endMonth": null,
         "active": true
       },
@@ -816,7 +816,7 @@
         "amountCents": "15000",
         "interval": "QUARTERLY",
         "auto": false,
-        "startMonth": "2026-06",
+        "startMonth": "2026-07",
         "endMonth": null,
         "active": true
       }
@@ -826,6 +826,6 @@
       "defaultSharePerson1Percent": 60
     }
   },
-  "baseMonth": "2026-12",
-  "exportedAt": "2026-12-23T15:15:03.708Z"
+  "baseMonth": "2027-01",
+  "exportedAt": "2027-01-01T10:43:59.548Z"
 }
