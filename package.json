@@ -13,19 +13,19 @@
     "version": "node --no-warnings --experimental-strip-types scripts/changelog.ts release && git add CHANGELOG.md"
   },
   "dependencies": {
-    "lucide-react": "^1.88.0",
-    "next": "^16.5.0",
+    "lucide-react": "^1.96.0",
+    "next": "^16.5.3",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "eslint": "^10.16.0",
-    "eslint-config-next": "^16.5.0",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "^16.5.3",
     "typescript": "^6.0.3"
   },
   "overrides": {
